@@ -19,6 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _dobController = TextEditingController();
   bool _isLoading = false;
   bool _obscurePassword = true;
+  bool _isDriverMode = false;
 
   void _showErrorDialog(String title, String message) {
     showDialog(
@@ -161,6 +162,45 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  Widget _buildRoleOption({
+    required String label,
+    required IconData icon,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    final contentColor = isSelected ? Colors.black : Colors.white70;
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(
+            color: isSelected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 16, color: contentColor),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
+                  color: contentColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -246,126 +286,181 @@ class _LoginScreenState extends State<LoginScreen> {
                               color: Colors.white,
                             ),
                           ),
-                          const SizedBox(height: 40),
+                          const SizedBox(height: 24),
 
-                          // Login Form (Glassmorphism TextFields)
-                          TextField(
-                            controller: _regNoController,
-                            keyboardType: TextInputType.number,
-                            style: const TextStyle(color: Colors.white),
-                            decoration: InputDecoration(
-                              labelText: 'Register Number',
-                              labelStyle: TextStyle(color: Colors.white.withOpacity(0.7)),
-                              prefixIcon: const Icon(Icons.badge_outlined, color: Colors.white70),
-                              filled: true,
-                              fillColor: Colors.black.withOpacity(0.2),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide.none,
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(color: Colors.white.withOpacity(0.5), width: 1.5),
+                          // Student / Driver Toggle Pill
+                          Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.25),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.25),
+                                width: 1,
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 20),
-                          TextField(
-                            controller: _dobController,
-                            obscureText: _obscurePassword,
-                            style: const TextStyle(color: Colors.white),
-                            decoration: InputDecoration(
-                              labelText: 'Date of Birth (Password)',
-                              labelStyle: TextStyle(color: Colors.white.withOpacity(0.7)),
-                              hintText: 'DD-MM-YYYY',
-                              hintStyle: TextStyle(color: Colors.white.withOpacity(0.3)),
-                              prefixIcon: const Icon(Icons.calendar_month_outlined, color: Colors.white70),
-                              suffixIcon: IconButton(
-                                icon: Icon(
-                                  _obscurePassword ? Icons.visibility_off : Icons.visibility,
-                                  color: Colors.white70,
+                            child: Row(
+                              children: [
+                                _buildRoleOption(
+                                  label: 'STUDENT',
+                                  icon: Icons.school_rounded,
+                                  isSelected: !_isDriverMode,
+                                  onTap: () => setState(() => _isDriverMode = false),
                                 ),
+                                _buildRoleOption(
+                                  label: 'DRIVER',
+                                  icon: Icons.directions_bus_rounded,
+                                  isSelected: _isDriverMode,
+                                  onTap: () => setState(() => _isDriverMode = true),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 28),
+
+                          if (!_isDriverMode) ...[
+                            // Login Form (Glassmorphism TextFields)
+                            TextField(
+                              controller: _regNoController,
+                              keyboardType: TextInputType.number,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: InputDecoration(
+                                labelText: 'Register Number',
+                                labelStyle: TextStyle(color: Colors.white.withOpacity(0.7)),
+                                prefixIcon: const Icon(Icons.badge_outlined, color: Colors.white70),
+                                filled: true,
+                                fillColor: Colors.black.withOpacity(0.2),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide.none,
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide(color: Colors.white.withOpacity(0.5), width: 1.5),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            TextField(
+                              controller: _dobController,
+                              obscureText: _obscurePassword,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: InputDecoration(
+                                labelText: 'Date of Birth (Password)',
+                                labelStyle: TextStyle(color: Colors.white.withOpacity(0.7)),
+                                hintText: 'DD-MM-YYYY',
+                                hintStyle: TextStyle(color: Colors.white.withOpacity(0.3)),
+                                prefixIcon: const Icon(Icons.calendar_month_outlined, color: Colors.white70),
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                                    color: Colors.white70,
+                                  ),
+                                  onPressed: () {
+                                    setState(() {
+                                      _obscurePassword = !_obscurePassword;
+                                    });
+                                  },
+                                ),
+                                filled: true,
+                                fillColor: Colors.black.withOpacity(0.2),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide.none,
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide(color: Colors.white.withOpacity(0.5), width: 1.5),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 32),
+
+                            // Login Button
+                            SizedBox(
+                              height: 50, // Slightly reduced height to make it less bulky
+                              child: ElevatedButton(
+                                onPressed: _isLoading ? null : _login,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: Colors.black,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                                child: _isLoading 
+                                  ? const CircularProgressIndicator(color: Colors.black)
+                                  : const Text('LOGIN', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 2)),
+                              ),
+                            ),
+                            
+                            const SizedBox(height: 32),
+                            
+                            Row(
+                              children: [
+                                Expanded(child: Divider(color: Colors.white.withOpacity(0.2))),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                                  child: Text('OR', style: TextStyle(color: Colors.white.withOpacity(0.5), fontWeight: FontWeight.bold)),
+                                ),
+                                Expanded(child: Divider(color: Colors.white.withOpacity(0.2))),
+                              ],
+                            ),
+                            
+                            const SizedBox(height: 32),
+
+                            // Scan ID Card Button (Glass Outline)
+                            SizedBox(
+                              height: 50, // Matched height with Login button
+                              child: OutlinedButton.icon(
                                 onPressed: () {
-                                  setState(() {
-                                    _obscurePassword = !_obscurePassword;
-                                  });
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(builder: (_) => const QRScannerScreen()),
+                                  );
                                 },
-                              ),
-                              filled: true,
-                              fillColor: Colors.black.withOpacity(0.2),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide.none,
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(color: Colors.white.withOpacity(0.5), width: 1.5),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 32),
-
-                          // Login Button
-                          SizedBox(
-                            height: 50, // Slightly reduced height to make it less bulky
-                            child: ElevatedButton(
-                              onPressed: _isLoading ? null : _login,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: Colors.black,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
+                                icon: const Icon(Icons.qr_code_scanner, size: 22, color: Colors.white),
+                                label: const FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'SCAN ID TO REGISTER OR LOGIN', // Removed "CARD" so it fits nicely
+                                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 1, color: Colors.white)
+                                  ),
                                 ),
-                              ),
-                              child: _isLoading 
-                                ? const CircularProgressIndicator(color: Colors.black)
-                                : const Text('LOGIN', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 2)),
-                            ),
-                          ),
-                          
-                          const SizedBox(height: 32),
-                          
-                          Row(
-                            children: [
-                              Expanded(child: Divider(color: Colors.white.withOpacity(0.2))),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                                child: Text('OR', style: TextStyle(color: Colors.white.withOpacity(0.5), fontWeight: FontWeight.bold)),
-                              ),
-                              Expanded(child: Divider(color: Colors.white.withOpacity(0.2))),
-                            ],
-                          ),
-                          
-                          const SizedBox(height: 32),
-
-                          // Scan ID Card Button (Glass Outline)
-                          SizedBox(
-                            height: 50, // Matched height with Login button
-                            child: OutlinedButton.icon(
-                              onPressed: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(builder: (_) => const QRScannerScreen()),
-                                );
-                              },
-                              icon: const Icon(Icons.qr_code_scanner, size: 22, color: Colors.white),
-                              label: const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'SCAN ID TO REGISTER OR LOGIN', // Removed "CARD" so it fits nicely
-                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 1, color: Colors.white)
-                                ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                side: BorderSide(color: Colors.white.withOpacity(0.4), width: 1.5),
-                                backgroundColor: Colors.white.withOpacity(0.1),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  side: BorderSide(color: Colors.white.withOpacity(0.4), width: 1.5),
+                                  backgroundColor: Colors.white.withOpacity(0.1),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ] else ...[
+                            // Blank placeholder area for Driver login details
+                            Container(
+                              height: 240,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.2),
+                                  width: 1,
+                                ),
+                              ),
+                              child: Text(
+                                'DRIVER LOGIN',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.45),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 2,
+                                ),
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 10),
                         ],
                       ),

@@ -1,9 +1,147 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: students
+// Document ID: {uid} (must match Firebase Auth request.auth.uid)
+// Fields:
+//   - role: string (required, must equal 'student', immutable on update)
+//   - orderedKeys: list<string> (required, size <= 40) - ordered display keys scraped from college ID
+//   - Date of Birth: string (required, length 1..50) - student DOB used for verification
+//   - Registration Number: string (required, length 1..50) - student register number
+//   - Photo: string (optional, length 1..1000) - scraped ID card photo URL/path
+//   - [dynamic scraped fields]: string (optional, dynamic college ID <tr> key/value pairs; total doc keys <= 45)
+//
+// Collection: staff
+// Document ID: {uid} (must match Firebase Auth request.auth.uid)
+// Fields:
+//   - role: string (required, must equal 'staff', immutable on update)
+//   - orderedKeys: list<string> (required, size <= 40) - ordered display keys scraped from college ID
+//   - Date of Birth: string (required, length 1..50) - staff DOB used for verification
+//   - Employee ID / ID Number / Staff ID: string (at least one required, length 1..50) - staff identifier
+//   - Photo: string (optional, length 1..1000) - scraped ID card photo URL/path
+//   - [dynamic scraped fields]: string (optional, dynamic college ID <tr> key/value pairs; total doc keys <= 45)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if authenticated user owns the document by document ID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify optional uid field (if supplied) matches caller's auth UID on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure optional uid field cannot be added or modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             (('uid' in resource.data) && request.resource.data.uid == resource.data.uid);
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate required string field length
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+             request.resource.data[field].size() >= minLen &&
+             request.resource.data[field].size() <= maxLen;
+    }
+
+    // Validate optional string field (if present, must be string within length bounds)
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+             validStringLength(field, minLen, maxLen);
+    }
+
+    // Ensure specified immutable fields are not modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in both create and update)
+    // ===============================================================
+
+    // Shared validation for scraped college ID profile documents.
+    // Note: Dynamic <tr> fields from idverify.sathyabama.ac.in are allowed,
+    // while total key count and orderedKeys size are strictly bounded to prevent abuse.
+    function isValidProfileBase(data, expectedRole) {
+      return data.keys().size() <= 45 &&
+             hasRequiredFields(['role', 'orderedKeys', 'Date of Birth']) &&
+             data.role is string &&
+             data.role == expectedRole &&
+             data.orderedKeys is list &&
+             data.orderedKeys.size() <= 40 &&
+             validStringLength('Date of Birth', 1, 50) &&
+             isValidOptionalString('Photo', 1, 1000) &&
+             uidUnchanged();
+    }
+
+    function isValidStudent(data) {
+      return isValidProfileBase(data, 'student') &&
+             hasRequiredFields(['Registration Number']) &&
+             validStringLength('Registration Number', 1, 50);
+    }
+
+    function isValidStaff(data) {
+      return isValidProfileBase(data, 'staff') &&
+             isValidOptionalString('Employee ID', 1, 50) &&
+             isValidOptionalString('ID Number', 1, 50) &&
+             isValidOptionalString('Staff ID', 1, 50) &&
+             (('Employee ID' in data) || ('ID Number' in data) || ('Staff ID' in data));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /students/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create: if isOwner(uid) && isValidStudent(request.resource.data);
+      allow update: if isOwner(uid) &&
+                       isValidStudent(request.resource.data) &&
+                       uidNotModified() &&
+                       areImmutableFieldsUnchanged(['role']);
+      allow delete: if false;
+    }
+
+    match /staff/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create: if isOwner(uid) && isValidStaff(request.resource.data);
+      allow update: if isOwner(uid) &&
+                       isValidStaff(request.resource.data) &&
+                       uidNotModified() &&
+                       areImmutableFieldsUnchanged(['role']);
+      allow delete: if false;
+    }
+
+    // Default deny all other collections, subcollections, and operations
     match /{document=**} {
-      // Test mode: allow all reads and writes for the next 30 days.
-      allow read, write: if request.time < timestamp.date(2026, 8, 5);
+      allow read, write: if false;
     }
   }
 }
