@@ -10,7 +10,7 @@ class RoutesAndSafetyTab extends StatefulWidget {
 }
 
 class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
-  int _selectedSection = 0; // 0 = Route PDFs, 1 = Safety Measures
+  int _selectedSection = 0; // 0 = Bus Routes, 1 = Safety Measures
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +26,7 @@ class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Routes & Safety',
+                    'Navigator & Safety',
                     style: TextStyle(
                       fontSize: 26,
                       fontWeight: FontWeight.w800,
@@ -44,7 +44,7 @@ class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
                     ),
                     child: Row(
                       children: [
-                        _buildSegment('Bus Route PDFs', Icons.picture_as_pdf_rounded, 0),
+                        _buildSegment('Bus Routes', Icons.directions_bus_rounded, 0),
                         _buildSegment('Safety Measures', Icons.shield_rounded, 1),
                       ],
                     ),
@@ -53,7 +53,7 @@ class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
               ),
             ),
             Expanded(
-              child: _selectedSection == 0 ? _buildRoutePdfsList() : _buildSafetyList(),
+              child: _selectedSection == 0 ? _buildBusRoutesTable() : _buildSafetyList(),
             ),
           ],
         ),
@@ -93,10 +93,10 @@ class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
     );
   }
 
-  Widget _buildRoutePdfsList() {
+  Widget _buildBusRoutesTable() {
     return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance
-          .collection('route_pdfs')
+          .collection('bus_routes')
           .orderBy('createdAt', descending: true)
           .snapshots(),
       builder: (context, snapshot) {
@@ -115,96 +115,197 @@ class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
         final docs = snapshot.data?.docs ?? [];
         if (docs.isEmpty) {
           return _buildEmptyState(
-            Icons.route_rounded,
-            'No Route PDFs Yet',
-            'Published bus route PDFs from the admin console will appear here.',
+            Icons.directions_bus_rounded,
+            'No Bus Routes Yet',
+            'Bus numbers, drivers, and route stops added from the admin page will appear here.',
           );
         }
 
-        return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
-          itemCount: docs.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            final data = docs[index].data() as Map<String, dynamic>;
-            final routeNumber = data['routeNumber']?.toString() ?? 'Route';
-            final title = data['title']?.toString() ?? 'Bus Route';
-            final description = data['description']?.toString() ?? '';
-            final fileName = data['fileName']?.toString() ?? 'route.pdf';
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
+          child: Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: DataTable(
+                  showCheckboxColumn: false,
+                  headingRowColor: WidgetStateProperty.all(const Color(0xFFF8F9FB)),
+                  columnSpacing: 20,
+                  dataRowMinHeight: 54,
+                  dataRowMaxHeight: 74,
+                  columns: const [
+                    DataColumn(label: Text('Bus No.', style: TextStyle(fontWeight: FontWeight.w800))),
+                    DataColumn(label: Text('Route', style: TextStyle(fontWeight: FontWeight.w800))),
+                    DataColumn(label: Text('Driver', style: TextStyle(fontWeight: FontWeight.w800))),
+                    DataColumn(label: Text('Timing', style: TextStyle(fontWeight: FontWeight.w800))),
+                    DataColumn(label: Text('Stops', style: TextStyle(fontWeight: FontWeight.w800))),
+                  ],
+                  rows: docs.map((doc) {
+                    final data = doc.data() as Map<String, dynamic>;
+                    final busNumber = data['busNumber']?.toString() ?? 'Bus';
+                    final routeTitle = data['routeTitle']?.toString() ?? '';
+                    final driverName = data['driverName']?.toString() ?? 'N/A';
+                    final timing = data['timing']?.toString() ?? '';
+                    final routeStops = data['routeStops']?.toString() ?? '';
 
-            return Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Colors.blueAccent.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          routeNumber,
-                          style: const TextStyle(
-                            color: Colors.blueAccent,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
+                    return DataRow(
+                      onSelectChanged: (_) => _showRouteDetails(context, data),
+                      cells: [
+                        DataCell(
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: Colors.blueAccent.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              busNumber,
+                              style: const TextStyle(
+                                color: Colors.blueAccent,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12.5,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                      const Spacer(),
-                      const Icon(Icons.picture_as_pdf_rounded, color: Colors.redAccent, size: 20),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    title,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.black87),
-                  ),
-                  if (description.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(description, style: const TextStyle(fontSize: 13.5, color: Colors.black54, height: 1.4)),
-                  ],
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () => openAttachedPdf(
-                        context: context,
-                        pdfUrl: data['pdfUrl']?.toString(),
-                        pdfBase64: data['pdfBase64']?.toString(),
-                        fileName: fileName,
-                      ),
-                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                      label: Text('Open $fileName', overflow: TextOverflow.ellipsis),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.black,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
-                  ),
-                ],
+                        DataCell(
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 160),
+                            child: Text(
+                              routeTitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            driverName,
+                            style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13.5),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            timing.isNotEmpty ? timing : '—',
+                            style: const TextStyle(color: Colors.black54, fontSize: 13),
+                          ),
+                        ),
+                        DataCell(
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 220),
+                            child: Text(
+                              routeStops,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.black54, fontSize: 12.5),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  }).toList(),
+                ),
               ),
-            );
-          },
+            ),
+          ),
         );
       },
+    );
+  }
+
+  void _showRouteDetails(BuildContext context, Map<String, dynamic> data) {
+    final busNumber = data['busNumber']?.toString() ?? 'Bus';
+    final routeTitle = data['routeTitle']?.toString() ?? '';
+    final driverName = data['driverName']?.toString() ?? '';
+    final driverPhone = data['driverPhone']?.toString() ?? '';
+    final timing = data['timing']?.toString() ?? '';
+    final routeStops = data['routeStops']?.toString() ?? '';
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.blueAccent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  busNumber,
+                  style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.w800, fontSize: 13),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(routeTitle, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 14),
+              _detailRow(Icons.person_rounded, 'Driver', driverName),
+              if (driverPhone.isNotEmpty) _detailRow(Icons.phone_rounded, 'Contact', driverPhone),
+              if (timing.isNotEmpty) _detailRow(Icons.schedule_rounded, 'Timing', timing),
+              const SizedBox(height: 12),
+              const Text('Route Stops', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.black87)),
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF2F2F7),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(routeStops, style: const TextStyle(fontSize: 14, height: 1.5, color: Colors.black87)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _detailRow(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: Colors.blueAccent),
+          const SizedBox(width: 8),
+          Text('$label: ', style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.black54)),
+          Expanded(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.black87))),
+        ],
+      ),
     );
   }
 

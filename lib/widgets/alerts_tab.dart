@@ -102,9 +102,11 @@ class AlertsTab extends StatelessWidget {
                       final createdMs = createdAt?.millisecondsSinceEpoch ?? 0;
                       final isUnread = createdMs > lastSeenMs;
 
-                      final icon = type == 'route_pdf'
-                          ? Icons.picture_as_pdf_rounded
-                          : (type == 'safety_measure' ? Icons.shield_rounded : Icons.campaign_rounded);
+                      final icon = type == 'bus_route'
+                          ? Icons.directions_bus_rounded
+                          : type == 'route_pdf'
+                              ? Icons.picture_as_pdf_rounded
+                              : (type == 'safety_measure' ? Icons.shield_rounded : Icons.campaign_rounded);
                       final accent = priority == 'Urgent'
                           ? Colors.redAccent
                           : (priority == 'Important' ? Colors.orange : Colors.blueAccent);
@@ -272,6 +274,58 @@ class AlertsTab extends StatelessWidget {
                         return Text(
                           notif['body']?.toString() ?? '',
                           style: const TextStyle(fontSize: 14.5, color: Colors.black87, height: 1.5),
+                        );
+                      }
+
+                      if (refCollection == 'bus_routes') {
+                        final busNumber = docData['busNumber']?.toString() ?? '';
+                        final routeTitle = docData['routeTitle']?.toString() ?? '';
+                        final driverName = docData['driverName']?.toString() ?? '';
+                        final driverPhone = docData['driverPhone']?.toString() ?? '';
+                        final timing = docData['timing']?.toString() ?? '';
+                        final routeStops = docData['routeStops']?.toString() ?? '';
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (busNumber.isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: Colors.blueAccent.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  busNumber,
+                                  style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.w800, fontSize: 12.5),
+                                ),
+                              ),
+                            if (routeTitle.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Text(routeTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                            ],
+                            if (driverName.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Text('Driver: $driverName${driverPhone.isNotEmpty ? ' ($driverPhone)' : ''}',
+                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.black87)),
+                            ],
+                            if (timing.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text('Timing: $timing', style: const TextStyle(fontSize: 13.5, color: Colors.black54)),
+                            ],
+                            if (routeStops.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF2F2F7),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(routeStops, style: const TextStyle(fontSize: 14, height: 1.45, color: Colors.black87)),
+                              ),
+                            ],
+                          ],
                         );
                       }
 

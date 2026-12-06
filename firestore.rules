@@ -41,6 +41,19 @@ rules_version = '2';
 //   - radius: number (required, 10..50000)
 //   - color: string (required, length 1..30)
 //
+// Collection: bus_routes
+// Document ID: {routeId}
+// Fields:
+//   - busNumber: string (required, length 1..40)
+//   - routeTitle: string (required, length 1..150)
+//   - driverName: string (required, length 1..100)
+//   - driverPhone: string (optional, length 0..30)
+//   - timing: string (optional, length 0..80)
+//   - routeStops: string (required, length 1..3000)
+//   - createdAt: timestamp (required, immutable on update)
+//   - updatedAt: timestamp (optional)
+//   - createdBy: string (required, length 1..128, immutable on update)
+//
 // Collection: route_pdfs
 // Document ID: {docId}
 // Fields:
@@ -77,7 +90,7 @@ rules_version = '2';
 // Fields:
 //   - title: string (required, length 1..160)
 //   - body: string (required, length 1..1000)
-//   - type: string (required, in ['route_pdf', 'safety_measure', 'general'])
+//   - type: string (required, in ['bus_route', 'route_pdf', 'safety_measure', 'general'])
 //   - priority: string (required, in ['Normal', 'Important', 'Urgent'])
 //   - refCollection: string (optional, length 0..50)
 //   - refId: string (optional, length 0..150)
@@ -208,6 +221,23 @@ service cloud.firestore {
              validStringLength('color', 1, 30);
     }
 
+    function isValidBusRoute(data) {
+      return hasOnlyAllowedFields([
+               'busNumber', 'routeTitle', 'driverName', 'driverPhone',
+               'timing', 'routeStops', 'createdAt', 'updatedAt', 'createdBy'
+             ]) &&
+             hasRequiredFields(['busNumber', 'routeTitle', 'driverName', 'routeStops', 'createdAt', 'createdBy']) &&
+             validStringLength('busNumber', 1, 40) &&
+             validStringLength('routeTitle', 1, 150) &&
+             validStringLength('driverName', 1, 100) &&
+             isValidOptionalString('driverPhone', 0, 30) &&
+             isValidOptionalString('timing', 0, 80) &&
+             validStringLength('routeStops', 1, 3000) &&
+             data.createdAt is timestamp &&
+             isValidOptionalTimestamp('updatedAt') &&
+             validStringLength('createdBy', 1, 128);
+    }
+
     function isValidRoutePdf(data) {
       return hasOnlyAllowedFields([
                'routeNumber', 'title', 'description', 'pdfUrl', 'pdfBase64',
@@ -261,7 +291,7 @@ service cloud.firestore {
              validStringLength('title', 1, 160) &&
              validStringLength('body', 1, 1000) &&
              data.type is string &&
-             data.type in ['route_pdf', 'safety_measure', 'general'] &&
+             data.type in ['bus_route', 'route_pdf', 'safety_measure', 'general'] &&
              data.priority is string &&
              data.priority in ['Normal', 'Important', 'Urgent'] &&
              isValidOptionalString('refCollection', 0, 50) &&
@@ -305,6 +335,14 @@ service cloud.firestore {
     match /geofences/{zoneId} {
       allow read: if true;
       allow create, update: if isValidGeofence(request.resource.data);
+      allow delete: if true;
+    }
+
+    match /bus_routes/{routeId} {
+      allow read: if true;
+      allow create: if isValidBusRoute(request.resource.data);
+      allow update: if isValidBusRoute(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
       allow delete: if true;
     }
 
