@@ -6,6 +6,11 @@ rules_version = '2';
 //
 // This security rules file assumes the following data structures:
 //
+// Collection: admins
+// Document ID: {uid} (must match Firebase Auth request.auth.uid; provisioned via Console / Admin SDK only)
+// Fields:
+//   - Managed server-side only; client read limited to owner get, all client writes denied.
+//
 // Collection: students
 // Document ID: {uid} (must match Firebase Auth request.auth.uid)
 // Fields:
@@ -26,6 +31,61 @@ rules_version = '2';
 //   - Photo: string (optional, length 1..1000) - scraped ID card photo URL/path
 //   - [dynamic scraped fields]: string (optional, dynamic college ID <tr> key/value pairs; total doc keys <= 45)
 //
+// Collection: geofences
+// Document ID: {zoneId}
+// Fields:
+//   - id: number | string (required; if string, length 1..100)
+//   - name: string (required, length 1..100)
+//   - lat: number (required, -90..90)
+//   - lng: number (required, -180..180)
+//   - radius: number (required, 10..50000)
+//   - color: string (required, length 1..30)
+//
+// Collection: route_pdfs
+// Document ID: {docId}
+// Fields:
+//   - routeNumber: string (required, length 1..50)
+//   - title: string (required, length 1..150)
+//   - description: string (optional, length 0..1000)
+//   - pdfUrl: string (optional, length 0..2000; at least one of pdfUrl or pdfBase64 must be non-empty)
+//   - pdfBase64: string (optional, length 0..950000; at least one of pdfUrl or pdfBase64 must be non-empty)
+//   - fileName: string (optional, length 0..200)
+//   - fileSize: number (optional, 0..1048576)
+//   - createdAt: timestamp (required, immutable on update)
+//   - updatedAt: timestamp (optional)
+//   - createdBy: string (required, must equal request.auth.uid, immutable on update)
+//
+// Collection: safety_measures
+// Document ID: {docId}
+// Fields:
+//   - title: string (required, length 1..150)
+//   - category: string (required, in ['General', 'Boarding', 'Emergency', 'Rules'])
+//   - priority: string (required, in ['Normal', 'Important', 'Urgent'])
+//   - instructions: string (required, length 1..5000)
+//   - imageUrl: string (optional, length 0..2000)
+//   - imageBase64: string (optional, length 0..450000)
+//   - pdfUrl: string (optional, length 0..2000)
+//   - pdfBase64: string (optional, length 0..900000)
+//   - fileName: string (optional, length 0..200)
+//   - fileSize: number (optional, 0..1048576)
+//   - createdAt: timestamp (required, immutable on update)
+//   - updatedAt: timestamp (optional)
+//   - createdBy: string (required, must equal request.auth.uid, immutable on update)
+//
+// Collection: user_notifications
+// Document ID: {notifId}
+// Fields:
+//   - title: string (required, length 1..160)
+//   - body: string (required, length 1..1000)
+//   - type: string (required, in ['route_pdf', 'safety_measure', 'general'])
+//   - priority: string (required, in ['Normal', 'Important', 'Urgent'])
+//   - refCollection: string (optional, length 0..50)
+//   - refId: string (optional, length 0..150)
+//   - hasImage: bool (required)
+//   - hasPdf: bool (required)
+//   - createdAt: timestamp (required, immutable on update)
+//   - createdBy: string (required, must equal request.auth.uid, immutable on update)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -45,6 +105,12 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    // Check if authenticated user is a provisioned admin in /admins/{uid}
+    function isAdmin() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
     // Verify optional uid field (if supplied) matches caller's auth UID on create
     function uidUnchanged() {
       return !('uid' in request.resource.data) ||
@@ -62,6 +128,11 @@ service cloud.firestore {
       return request.resource.data.keys().hasAll(fields);
     }
 
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
     // Validate required string field length
     function validStringLength(field, minLen, maxLen) {
       return request.resource.data[field] is string &&
@@ -73,6 +144,25 @@ service cloud.firestore {
     function isValidOptionalString(field, minLen, maxLen) {
       return !(field in request.resource.data) ||
              validStringLength(field, minLen, maxLen);
+    }
+
+    // Validate required number field within inclusive range
+    function isValidNumberRange(field, minVal, maxVal) {
+      return request.resource.data[field] is number &&
+             request.resource.data[field] >= minVal &&
+             request.resource.data[field] <= maxVal;
+    }
+
+    // Validate optional number field within inclusive range
+    function isValidOptionalNumber(field, minVal, maxVal) {
+      return !(field in request.resource.data) ||
+             isValidNumberRange(field, minVal, maxVal);
+    }
+
+    // Validate optional timestamp field
+    function isValidOptionalTimestamp(field) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] is timestamp;
     }
 
     // Ensure specified immutable fields are not modified on update
@@ -113,13 +203,96 @@ service cloud.firestore {
              (('Employee ID' in data) || ('ID Number' in data) || ('Staff ID' in data));
     }
 
+    function isValidGeofence(data) {
+      return hasOnlyAllowedFields(['id', 'name', 'lat', 'lng', 'radius', 'color']) &&
+             hasRequiredFields(['id', 'name', 'lat', 'lng', 'radius', 'color']) &&
+             (data.id is number || (data.id is string && data.id.size() >= 1 && data.id.size() <= 100)) &&
+             validStringLength('name', 1, 100) &&
+             isValidNumberRange('lat', -90, 90) &&
+             isValidNumberRange('lng', -180, 180) &&
+             isValidNumberRange('radius', 10, 50000) &&
+             validStringLength('color', 1, 30);
+    }
+
+    function isValidRoutePdf(data) {
+      return hasOnlyAllowedFields([
+               'routeNumber', 'title', 'description', 'pdfUrl', 'pdfBase64',
+               'fileName', 'fileSize', 'createdAt', 'updatedAt', 'createdBy'
+             ]) &&
+             hasRequiredFields(['routeNumber', 'title', 'createdAt', 'createdBy']) &&
+             validStringLength('routeNumber', 1, 50) &&
+             validStringLength('title', 1, 150) &&
+             isValidOptionalString('description', 0, 1000) &&
+             isValidOptionalString('pdfUrl', 0, 2000) &&
+             isValidOptionalString('pdfBase64', 0, 950000) &&
+             isValidOptionalString('fileName', 0, 200) &&
+             isValidOptionalNumber('fileSize', 0, 1048576) &&
+             (('pdfUrl' in data && data.pdfUrl is string && data.pdfUrl.size() > 0) ||
+              ('pdfBase64' in data && data.pdfBase64 is string && data.pdfBase64.size() > 0)) &&
+             data.createdAt is timestamp &&
+             isValidOptionalTimestamp('updatedAt') &&
+             data.createdBy is string &&
+             data.createdBy == request.auth.uid;
+    }
+
+    function isValidSafetyMeasure(data) {
+      return hasOnlyAllowedFields([
+               'title', 'category', 'priority', 'instructions',
+               'imageUrl', 'imageBase64', 'pdfUrl', 'pdfBase64',
+               'fileName', 'fileSize', 'createdAt', 'updatedAt', 'createdBy'
+             ]) &&
+             hasRequiredFields(['title', 'category', 'priority', 'instructions', 'createdAt', 'createdBy']) &&
+             validStringLength('title', 1, 150) &&
+             data.category is string &&
+             data.category in ['General', 'Boarding', 'Emergency', 'Rules'] &&
+             data.priority is string &&
+             data.priority in ['Normal', 'Important', 'Urgent'] &&
+             validStringLength('instructions', 1, 5000) &&
+             isValidOptionalString('imageUrl', 0, 2000) &&
+             isValidOptionalString('imageBase64', 0, 450000) &&
+             isValidOptionalString('pdfUrl', 0, 2000) &&
+             isValidOptionalString('pdfBase64', 0, 900000) &&
+             isValidOptionalString('fileName', 0, 200) &&
+             isValidOptionalNumber('fileSize', 0, 1048576) &&
+             data.createdAt is timestamp &&
+             isValidOptionalTimestamp('updatedAt') &&
+             data.createdBy is string &&
+             data.createdBy == request.auth.uid;
+    }
+
+    function isValidUserNotification(data) {
+      return hasOnlyAllowedFields([
+               'title', 'body', 'type', 'priority', 'refCollection', 'refId',
+               'hasImage', 'hasPdf', 'createdAt', 'createdBy'
+             ]) &&
+             hasRequiredFields(['title', 'body', 'type', 'priority', 'hasImage', 'hasPdf', 'createdAt', 'createdBy']) &&
+             validStringLength('title', 1, 160) &&
+             validStringLength('body', 1, 1000) &&
+             data.type is string &&
+             data.type in ['route_pdf', 'safety_measure', 'general'] &&
+             data.priority is string &&
+             data.priority in ['Normal', 'Important', 'Urgent'] &&
+             isValidOptionalString('refCollection', 0, 50) &&
+             isValidOptionalString('refId', 0, 150) &&
+             data.hasImage is bool &&
+             data.hasPdf is bool &&
+             data.createdAt is timestamp &&
+             data.createdBy is string &&
+             data.createdBy == request.auth.uid;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
 
-    match /students/{uid} {
+    match /admins/{uid} {
       allow get: if isOwner(uid);
-      allow list: if false;
+      allow list, create, update, delete: if false;
+    }
+
+    match /students/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
       allow create: if isOwner(uid) && isValidStudent(request.resource.data);
       allow update: if isOwner(uid) &&
                        isValidStudent(request.resource.data) &&
@@ -129,14 +302,47 @@ service cloud.firestore {
     }
 
     match /staff/{uid} {
-      allow get: if isOwner(uid);
-      allow list: if false;
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
       allow create: if isOwner(uid) && isValidStaff(request.resource.data);
       allow update: if isOwner(uid) &&
                        isValidStaff(request.resource.data) &&
                        uidNotModified() &&
                        areImmutableFieldsUnchanged(['role']);
       allow delete: if false;
+    }
+
+    match /geofences/{zoneId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() && isValidGeofence(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /route_pdfs/{docId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidRoutePdf(request.resource.data);
+      allow update: if isAdmin() &&
+                       isValidRoutePdf(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
+      allow delete: if isAdmin();
+    }
+
+    match /safety_measures/{docId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidSafetyMeasure(request.resource.data);
+      allow update: if isAdmin() &&
+                       isValidSafetyMeasure(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
+      allow delete: if isAdmin();
+    }
+
+    match /user_notifications/{notifId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidUserNotification(request.resource.data);
+      allow update: if isAdmin() &&
+                       isValidUserNotification(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
+      allow delete: if isAdmin();
     }
 
     // Default deny all other collections, subcollections, and operations

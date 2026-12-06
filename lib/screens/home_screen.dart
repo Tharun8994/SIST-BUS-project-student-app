@@ -10,6 +10,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
 import '../widgets/cached_tile_provider.dart';
 import '../widgets/glowing_bus_marker.dart';
+import '../widgets/routes_and_safety_tab.dart';
+import '../widgets/alerts_tab.dart';
 import '../services/gps_tracker_service.dart';
 import 'dart:convert';
 import 'dart:async';
@@ -40,6 +42,13 @@ class _HomeScreenState extends State<HomeScreen> {
   final ValueNotifier<BusGpsData?> _busLocationNotifier = ValueNotifier(null);
   StreamSubscription<BusGpsData>? _busGpsSubscription;
 
+  // 🔔 Live Admin Notifications
+  StreamSubscription<QuerySnapshot>? _notificationsSubscription;
+  int _lastSeenNotificationMs = 0;
+  int _unreadCount = 0;
+  bool _hasInitializedNotifications = false;
+  String? _lastToastNotifId;
+
   @override
   void initState() {
     super.initState();
@@ -47,6 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadUserData();
     _initLocationStream();
     _initBusGpsTracker();
+    _initNotificationListener();
 
     // Live listener: instantly detects if user turns location ON or OFF while using the app
     _locationServiceStream = Geolocator.getServiceStatusStream().listen((ServiceStatus status) {
@@ -66,6 +76,77 @@ class _HomeScreenState extends State<HomeScreen> {
     _busGpsSubscription = _gpsTracker.locationStream.listen((data) {
       _busLocationNotifier.value = data;
     });
+  }
+
+  // 🔔 Live listener for Route PDFs, Safety Measures & Admin Alerts
+  Future<void> _initNotificationListener() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedMs = prefs.getInt('lastSeenNotificationMs') ?? 0;
+    if (mounted) {
+      setState(() => _lastSeenNotificationMs = savedMs);
+    }
+
+    _notificationsSubscription = FirebaseFirestore.instance
+        .collection('user_notifications')
+        .orderBy('createdAt', descending: true)
+        .limit(30)
+        .snapshots()
+        .listen((snapshot) {
+      if (!mounted) return;
+      int unread = 0;
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        final ts = data['createdAt'] as Timestamp?;
+        if ((ts?.millisecondsSinceEpoch ?? 0) > _lastSeenNotificationMs) {
+          unread++;
+        }
+      }
+
+      final latestDoc = snapshot.docs.isNotEmpty ? snapshot.docs.first : null;
+      final latestData = latestDoc?.data();
+      final latestMs = (latestData?['createdAt'] as Timestamp?)?.millisecondsSinceEpoch ?? 0;
+
+      if (_hasInitializedNotifications &&
+          latestDoc != null &&
+          latestDoc.id != _lastToastNotifId &&
+          latestMs > _lastSeenNotificationMs &&
+          _currentIndex != 2) {
+        _lastToastNotifId = latestDoc.id;
+        final title = latestData?['title']?.toString() ?? 'New Update';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 4),
+            action: SnackBarAction(
+              label: 'VIEW',
+              textColor: Colors.amberAccent,
+              onPressed: () {
+                setState(() => _currentIndex = 2);
+                _markAllNotificationsRead();
+              },
+            ),
+          ),
+        );
+      }
+
+      _hasInitializedNotifications = true;
+      setState(() => _unreadCount = unread);
+    }, onError: (e) {
+      debugPrint('Notification listener error: $e');
+    });
+  }
+
+  Future<void> _markAllNotificationsRead() async {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('lastSeenNotificationMs', nowMs);
+    if (mounted) {
+      setState(() {
+        _lastSeenNotificationMs = nowMs;
+        _unreadCount = 0;
+      });
+    }
   }
 
   // 🎯 Buttery Smooth Location Tracking
@@ -98,6 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _locationServiceStream.cancel();
     _positionStream?.cancel();
     _busGpsSubscription?.cancel();
+    _notificationsSubscription?.cancel();
     _gpsTracker.dispose();
     super.dispose();
   }
@@ -454,8 +536,11 @@ class _HomeScreenState extends State<HomeScreen> {
         index: _currentIndex,
         children: [
           _buildMapTab(), // Tab 0: Home (Map)
-          const Center(child: Text('Bus Navigator Tab', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))), // Tab 1
-          const Center(child: Text('Notifications Tab', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))), // Tab 2
+          const RoutesAndSafetyTab(), // Tab 1: Bus Route PDFs & Safety Measures
+          AlertsTab(
+            lastSeenMs: _lastSeenNotificationMs,
+            onMarkAllRead: _markAllNotificationsRead,
+          ), // Tab 2: Live Notifications
           const Center(child: Text('Settings Tab', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))), // Tab 3
         ],
       ),
@@ -477,7 +562,12 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               child: BottomNavigationBar(
                   currentIndex: _currentIndex,
-                  onTap: (index) => setState(() => _currentIndex = index),
+                  onTap: (index) {
+                    setState(() => _currentIndex = index);
+                    if (index == 2) {
+                      _markAllNotificationsRead();
+                    }
+                  },
                   type: BottomNavigationBarType.fixed,
                   backgroundColor: Colors.transparent, 
                   selectedItemColor: Colors.black87,
@@ -488,12 +578,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: -0.3),
                   unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, letterSpacing: -0.3),
                   elevation: 0,
-                  items: const [
+                  items: [
                     // Removed extra gap padding to pull the text perfectly close to the icon
-                    BottomNavigationBarItem(icon: Icon(CupertinoIcons.house_fill, size: 26), label: 'Home'),
-                    BottomNavigationBarItem(icon: Icon(Icons.map_rounded, size: 26), label: 'Navigator'),
-                    BottomNavigationBarItem(icon: Icon(CupertinoIcons.bell_fill, size: 26), label: 'Alerts'),
-                    BottomNavigationBarItem(icon: Icon(CupertinoIcons.gear_alt_fill, size: 26), label: 'Settings'),
+                    const BottomNavigationBarItem(icon: Icon(CupertinoIcons.house_fill, size: 26), label: 'Home'),
+                    const BottomNavigationBarItem(icon: Icon(Icons.route_rounded, size: 26), label: 'Routes'),
+                    BottomNavigationBarItem(
+                      icon: Badge(
+                        isLabelVisible: _unreadCount > 0,
+                        label: Text('$_unreadCount'),
+                        child: const Icon(CupertinoIcons.bell_fill, size: 26),
+                      ),
+                      label: 'Alerts',
+                    ),
+                    const BottomNavigationBarItem(icon: Icon(CupertinoIcons.gear_alt_fill, size: 26), label: 'Settings'),
                   ],
                 ),
               ),
