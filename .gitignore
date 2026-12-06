@@ -53,3 +53,6 @@ app.*.map.json
 /android/build/
 /ios/build/
 
+.firebase/
+.env
+.env.*
