@@ -581,7 +581,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   items: [
                     // Removed extra gap padding to pull the text perfectly close to the icon
                     const BottomNavigationBarItem(icon: Icon(CupertinoIcons.house_fill, size: 26), label: 'Home'),
-                    const BottomNavigationBarItem(icon: Icon(Icons.route_rounded, size: 26), label: 'Routes'),
+                    const BottomNavigationBarItem(icon: Icon(Icons.map_rounded, size: 26), label: 'Navigator'),
                     BottomNavigationBarItem(
                       icon: Badge(
                         isLabelVisible: _unreadCount > 0,

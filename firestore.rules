@@ -7,9 +7,9 @@ rules_version = '2';
 // This security rules file assumes the following data structures:
 //
 // Collection: admins
-// Document ID: {uid} (must match Firebase Auth request.auth.uid; provisioned via Console / Admin SDK only)
+// Document ID: {uid} (locked down; provisioned and accessed server-side / Admin SDK only)
 // Fields:
-//   - Managed server-side only; client read limited to owner get, all client writes denied.
+//   - All client reads and writes denied.
 //
 // Collection: students
 // Document ID: {uid} (must match Firebase Auth request.auth.uid)
@@ -53,7 +53,7 @@ rules_version = '2';
 //   - fileSize: number (optional, 0..1048576)
 //   - createdAt: timestamp (required, immutable on update)
 //   - updatedAt: timestamp (optional)
-//   - createdBy: string (required, must equal request.auth.uid, immutable on update)
+//   - createdBy: string (required, length 1..128, immutable on update)
 //
 // Collection: safety_measures
 // Document ID: {docId}
@@ -70,7 +70,7 @@ rules_version = '2';
 //   - fileSize: number (optional, 0..1048576)
 //   - createdAt: timestamp (required, immutable on update)
 //   - updatedAt: timestamp (optional)
-//   - createdBy: string (required, must equal request.auth.uid, immutable on update)
+//   - createdBy: string (required, length 1..128, immutable on update)
 //
 // Collection: user_notifications
 // Document ID: {notifId}
@@ -84,7 +84,7 @@ rules_version = '2';
 //   - hasImage: bool (required)
 //   - hasPdf: bool (required)
 //   - createdAt: timestamp (required, immutable on update)
-//   - createdBy: string (required, must equal request.auth.uid, immutable on update)
+//   - createdBy: string (required, length 1..128, immutable on update)
 //
 // ===============================================================
 
@@ -103,12 +103,6 @@ service cloud.firestore {
     // Check if authenticated user owns the document by document ID
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
-    }
-
-    // Check if authenticated user is a provisioned admin in /admins/{uid}
-    function isAdmin() {
-      return isAuthenticated() &&
-             exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     // Verify optional uid field (if supplied) matches caller's auth UID on create
@@ -231,8 +225,7 @@ service cloud.firestore {
               ('pdfBase64' in data && data.pdfBase64 is string && data.pdfBase64.size() > 0)) &&
              data.createdAt is timestamp &&
              isValidOptionalTimestamp('updatedAt') &&
-             data.createdBy is string &&
-             data.createdBy == request.auth.uid;
+             validStringLength('createdBy', 1, 128);
     }
 
     function isValidSafetyMeasure(data) {
@@ -256,8 +249,7 @@ service cloud.firestore {
              isValidOptionalNumber('fileSize', 0, 1048576) &&
              data.createdAt is timestamp &&
              isValidOptionalTimestamp('updatedAt') &&
-             data.createdBy is string &&
-             data.createdBy == request.auth.uid;
+             validStringLength('createdBy', 1, 128);
     }
 
     function isValidUserNotification(data) {
@@ -277,8 +269,7 @@ service cloud.firestore {
              data.hasImage is bool &&
              data.hasPdf is bool &&
              data.createdAt is timestamp &&
-             data.createdBy is string &&
-             data.createdBy == request.auth.uid;
+             validStringLength('createdBy', 1, 128);
     }
 
     // ===============================================================
@@ -286,13 +277,12 @@ service cloud.firestore {
     // ===============================================================
 
     match /admins/{uid} {
-      allow get: if isOwner(uid);
-      allow list, create, update, delete: if false;
+      allow read, write: if false;
     }
 
     match /students/{uid} {
-      allow get: if isOwner(uid) || isAdmin();
-      allow list: if isAdmin();
+      allow get: if isOwner(uid);
+      allow list: if false;
       allow create: if isOwner(uid) && isValidStudent(request.resource.data);
       allow update: if isOwner(uid) &&
                        isValidStudent(request.resource.data) &&
@@ -302,8 +292,8 @@ service cloud.firestore {
     }
 
     match /staff/{uid} {
-      allow get: if isOwner(uid) || isAdmin();
-      allow list: if isAdmin();
+      allow get: if isOwner(uid);
+      allow list: if false;
       allow create: if isOwner(uid) && isValidStaff(request.resource.data);
       allow update: if isOwner(uid) &&
                        isValidStaff(request.resource.data) &&
@@ -313,36 +303,33 @@ service cloud.firestore {
     }
 
     match /geofences/{zoneId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAdmin() && isValidGeofence(request.resource.data);
-      allow delete: if isAdmin();
+      allow read: if true;
+      allow create, update: if isValidGeofence(request.resource.data);
+      allow delete: if true;
     }
 
     match /route_pdfs/{docId} {
-      allow read: if isAuthenticated();
-      allow create: if isAdmin() && isValidRoutePdf(request.resource.data);
-      allow update: if isAdmin() &&
-                       isValidRoutePdf(request.resource.data) &&
+      allow read: if true;
+      allow create: if isValidRoutePdf(request.resource.data);
+      allow update: if isValidRoutePdf(request.resource.data) &&
                        areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
-      allow delete: if isAdmin();
+      allow delete: if true;
     }
 
     match /safety_measures/{docId} {
-      allow read: if isAuthenticated();
-      allow create: if isAdmin() && isValidSafetyMeasure(request.resource.data);
-      allow update: if isAdmin() &&
-                       isValidSafetyMeasure(request.resource.data) &&
+      allow read: if true;
+      allow create: if isValidSafetyMeasure(request.resource.data);
+      allow update: if isValidSafetyMeasure(request.resource.data) &&
                        areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
-      allow delete: if isAdmin();
+      allow delete: if true;
     }
 
     match /user_notifications/{notifId} {
-      allow read: if isAuthenticated();
-      allow create: if isAdmin() && isValidUserNotification(request.resource.data);
-      allow update: if isAdmin() &&
-                       isValidUserNotification(request.resource.data) &&
+      allow read: if true;
+      allow create: if isValidUserNotification(request.resource.data);
+      allow update: if isValidUserNotification(request.resource.data) &&
                        areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
-      allow delete: if isAdmin();
+      allow delete: if true;
     }
 
     // Default deny all other collections, subcollections, and operations
