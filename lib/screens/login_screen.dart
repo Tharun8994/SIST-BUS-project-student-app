@@ -6,10 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart'; // Added for local 
 import 'dart:convert'; // Added for JSON encoding
 import 'dart:ui';
 import 'qr_scanner_screen.dart';
-import 'driver_qr_scanner_screen.dart';
-import 'driver_transmitter_screen.dart';
-import '../utils/driver_history_helper.dart';
-import '../widgets/driver_updates_list.dart';
+import 'driver_hub_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final bool initialDriverMode;
@@ -31,10 +28,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   bool _isDriverMode = false;
   bool _isEditingDriverProfile = false;
-  bool _isLaunchingHistoryBus = false;
   Map<String, dynamic>? _savedDriverProfile;
-  Map<String, dynamic>? _savedBusAssignment;
-  List<Map<String, dynamic>> _driverBusHistory = [];
 
   @override
   void initState() {
@@ -46,30 +40,18 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _loadDriverCache() async {
     final prefs = await SharedPreferences.getInstance();
     final rawProfile = prefs.getString('driver_profile');
-    final rawAssignment = prefs.getString('driver_bus_assignment');
-    final history = await loadDriverBusHistory();
 
     Map<String, dynamic>? parsedProfile;
-    Map<String, dynamic>? parsedAssignment;
-
     if (rawProfile != null && rawProfile.isNotEmpty) {
       try {
         final decoded = jsonDecode(rawProfile);
         if (decoded is Map<String, dynamic>) parsedProfile = decoded;
       } catch (_) {}
     }
-    if (rawAssignment != null && rawAssignment.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(rawAssignment);
-        if (decoded is Map<String, dynamic>) parsedAssignment = decoded;
-      } catch (_) {}
-    }
 
     if (!mounted) return;
     setState(() {
       _savedDriverProfile = parsedProfile;
-      _savedBusAssignment = parsedAssignment;
-      _driverBusHistory = history;
       if (parsedProfile != null) {
         _driverNameController.text = parsedProfile['name']?.toString() ?? '';
         _driverPhoneController.text = parsedProfile['phone']?.toString() ?? '';
@@ -78,80 +60,12 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
-  Future<void> _reuseHistoryBus(Map<String, dynamic> item) async {
-    if (_savedDriverProfile == null || _isLaunchingHistoryBus) return;
-    setState(() => _isLaunchingHistoryBus = true);
-
-    try {
-      String busNumber = item['busNumber']?.toString().trim() ?? '';
-      String routeTitle = item['routeTitle']?.toString().trim() ?? '';
-      String vehicleNumber = item['vehicleNumber']?.toString().trim() ?? '';
-      String timing = item['timing']?.toString().trim() ?? '';
-      final passId = item['passId']?.toString().trim() ?? '';
-      final passCode = item['passCode']?.toString().trim() ?? '';
-
-      if (passId.isNotEmpty) {
-        final passRef = FirebaseFirestore.instance.collection('driver_qr_passes').doc(passId);
-        final snap = await passRef.get();
-        if (snap.exists) {
-          final cloudData = snap.data() ?? {};
-          if (cloudData['isActive'] == false) {
-            if (mounted) {
-              _showErrorDialog(
-                'Bus QR Deactivated',
-                'This Bus QR Pass was deactivated by Admin. Please scan a new QR code.',
-              );
-            }
-            return;
-          }
-          busNumber = cloudData['busNumber']?.toString().trim().isNotEmpty == true
-              ? cloudData['busNumber'].toString().trim()
-              : busNumber;
-          routeTitle = cloudData['routeTitle']?.toString().trim() ?? routeTitle;
-          vehicleNumber = cloudData['vehicleNumber']?.toString().trim() ?? vehicleNumber;
-          timing = cloudData['timing']?.toString().trim() ?? timing;
-
-          final driverAge = _savedDriverProfile!['age'] is int
-              ? _savedDriverProfile!['age'] as int
-              : (int.tryParse(_savedDriverProfile!['age']?.toString() ?? '') ?? 25);
-
-          await passRef.update({
-            'assignedDriverName': _savedDriverProfile!['name']?.toString() ?? '',
-            'assignedDriverPhone': _savedDriverProfile!['phone']?.toString() ?? '',
-            'assignedDriverAge': driverAge,
-            'lastScannedAt': FieldValue.serverTimestamp(),
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
-        }
-      }
-
-      final assignment = <String, dynamic>{
-        'busId': item['busId']?.toString().isNotEmpty == true
-            ? item['busId'].toString()
-            : (passId.isNotEmpty ? passId : busNumber),
-        'passId': passId,
-        'passCode': passCode,
-        'busNumber': busNumber,
-        'routeTitle': routeTitle,
-        'vehicleNumber': vehicleNumber,
-        'timing': timing,
-      };
-      await recordDriverBusUsage(assignment);
-
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => DriverTransmitterScreen(
-            driverProfile: _savedDriverProfile!,
-            busAssignment: assignment,
-          ),
-        ),
-      );
-    } catch (e) {
-      if (mounted) _showErrorDialog('Error', e.toString());
-    } finally {
-      if (mounted) setState(() => _isLaunchingHistoryBus = false);
-    }
+  void _openDriverHub(Map<String, dynamic> profile) {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => DriverHubScreen(driverProfile: profile),
+      ),
+    );
   }
 
   Future<void> _saveDriverProfile() async {
@@ -187,9 +101,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _isEditingDriverProfile = false;
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Driver profile saved locally! Now scan the Bus QR code.')),
-    );
+    _openDriverHub(profile);
   }
 
   void _showErrorDialog(String title, String message) {
@@ -707,75 +619,80 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ],
                             ] else ...[
-                              Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.25),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 44,
-                                      height: 44,
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withValues(alpha: 0.18),
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: Text(
-                                        (_savedDriverProfile!['name']?.toString() ?? 'D').isNotEmpty
-                                            ? _savedDriverProfile!['name'].toString()[0].toUpperCase()
-                                            : 'D',
-                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            _savedDriverProfile!['name']?.toString() ?? 'Driver',
-                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '📞 ${_savedDriverProfile!['phone']} · Age ${_savedDriverProfile!['age']}',
-                                            style: const TextStyle(color: Colors.white70, fontSize: 12.5),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Edit Profile',
-                                      onPressed: () => setState(() => _isEditingDriverProfile = true),
-                                      icon: const Icon(Icons.edit_rounded, color: Colors.white70, size: 20),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-                              SizedBox(
-                                height: 52,
-                                child: ElevatedButton.icon(
-                                  onPressed: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => DriverQrScannerScreen(
-                                          driverProfile: _savedDriverProfile!,
+                              InkWell(
+                                borderRadius: BorderRadius.circular(20),
+                                onTap: () => _openDriverHub(_savedDriverProfile!),
+                                child: Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.28),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: Colors.white.withValues(alpha: 0.32)),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 48,
+                                        height: 48,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(alpha: 0.18),
+                                          borderRadius: BorderRadius.circular(15),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          (_savedDriverProfile!['name']?.toString() ?? 'D').isNotEmpty
+                                              ? _savedDriverProfile!['name'].toString()[0].toUpperCase()
+                                              : 'D',
+                                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 20),
                                         ),
                                       ),
-                                    );
-                                  },
-                                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 22),
-                                  label: const FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      'SCAN BUS QR TO START GPS',
-                                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 1),
-                                    ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              _savedDriverProfile!['name']?.toString() ?? 'Driver',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15.5),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '📞 ${_savedDriverProfile!['phone']} · Age ${_savedDriverProfile!['age']}',
+                                              style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              'Tap to open History, QR Scan & Broadcasts',
+                                              style: TextStyle(
+                                                color: Colors.greenAccent.withValues(alpha: 0.9),
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Edit Profile',
+                                        onPressed: () => setState(() => _isEditingDriverProfile = true),
+                                        icon: const Icon(Icons.edit_rounded, color: Colors.white70, size: 19),
+                                      ),
+                                      const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white70, size: 16),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              SizedBox(
+                                height: 50,
+                                child: ElevatedButton.icon(
+                                  onPressed: () => _openDriverHub(_savedDriverProfile!),
+                                  icon: const Icon(Icons.login_rounded, size: 20),
+                                  label: const Text(
+                                    'ENTER DRIVER CONSOLE',
+                                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, letterSpacing: 1),
                                   ),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.white,
@@ -783,150 +700,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                                   ),
                                 ),
-                              ),
-                              if (_driverBusHistory.isNotEmpty) ...[
-                                const SizedBox(height: 22),
-                                Row(
-                                  children: [
-                                    const Icon(Icons.history_rounded, color: Colors.white70, size: 16),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'PREVIOUS BUSES (TAP TO TRANSMIT)',
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.78),
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.8,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                ..._driverBusHistory.map((item) {
-                                  final bNum = item['busNumber']?.toString() ?? 'BUS';
-                                  final rTitle = item['routeTitle']?.toString() ?? '';
-                                  final vPlate = item['vehicleNumber']?.toString() ?? '';
-                                  final lastMs = (item['lastUsedMs'] as num?)?.toInt() ?? 0;
-                                  final distM = (item['distanceMeters'] as num?)?.toDouble() ?? 0.0;
-                                  final distText = distM >= 1000
-                                      ? '${(distM / 1000).toStringAsFixed(1)} km'
-                                      : (distM > 0 ? '${distM.toStringAsFixed(0)} m' : '');
-                                  final metaParts = [
-                                    if (rTitle.isNotEmpty) rTitle,
-                                    if (vPlate.isNotEmpty) vPlate,
-                                    if (distText.isNotEmpty) distText,
-                                    formatRelativeMs(lastMs),
-                                  ];
-
-                                  return Container(
-                                    margin: const EdgeInsets.only(bottom: 10),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.28),
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-                                    ),
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(16),
-                                      onTap: _isLaunchingHistoryBus ? null : () => _reuseHistoryBus(item),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                        child: Row(
-                                          children: [
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                              decoration: BoxDecoration(
-                                                color: Colors.greenAccent.withValues(alpha: 0.16),
-                                                borderRadius: BorderRadius.circular(10),
-                                              ),
-                                              child: Text(
-                                                bNum,
-                                                style: const TextStyle(
-                                                  color: Colors.greenAccent,
-                                                  fontWeight: FontWeight.w900,
-                                                  fontSize: 13,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 10),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    metaParts.join(' · '),
-                                                    maxLines: 2,
-                                                    overflow: TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      color: Colors.white.withValues(alpha: 0.88),
-                                                      fontSize: 12,
-                                                      fontWeight: FontWeight.w600,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            IconButton(
-                                              tooltip: 'Remove from history',
-                                              padding: EdgeInsets.zero,
-                                              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                                              onPressed: () async {
-                                                final updated = await removeDriverBusHistoryItem(
-                                                  item['busId']?.toString() ?? '',
-                                                );
-                                                if (mounted) setState(() => _driverBusHistory = updated);
-                                              },
-                                              icon: const Icon(Icons.close_rounded, color: Colors.white54, size: 17),
-                                            ),
-                                            const Icon(Icons.play_circle_fill_rounded, color: Colors.greenAccent, size: 24),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                }),
-                              ] else if (_savedBusAssignment != null &&
-                                  (_savedBusAssignment!['busNumber']?.toString().isNotEmpty ?? false)) ...[
-                                const SizedBox(height: 12),
-                                SizedBox(
-                                  height: 48,
-                                  child: OutlinedButton.icon(
-                                    onPressed: () => _reuseHistoryBus(_savedBusAssignment!),
-                                    icon: const Icon(Icons.directions_bus_rounded, color: Colors.greenAccent, size: 20),
-                                    label: Text(
-                                      'RESUME ${_savedBusAssignment!['busNumber']}',
-                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      side: BorderSide(color: Colors.greenAccent.withValues(alpha: 0.65), width: 1.5),
-                                      backgroundColor: Colors.black.withValues(alpha: 0.25),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                    ),
-                                  ),
-                                ),
-                              ],
-
-                              const SizedBox(height: 20),
-                              Row(
-                                children: [
-                                  const Icon(Icons.campaign_rounded, color: Color(0xFF5AC8FA), size: 16),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'ADMIN DRIVER UPDATES',
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(alpha: 0.78),
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 0.8,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              DriverUpdatesList(
-                                currentBusNumber: _savedBusAssignment?['busNumber']?.toString(),
-                                darkTheme: false,
-                                shrinkWrap: true,
                               ),
                             ],
                           ],

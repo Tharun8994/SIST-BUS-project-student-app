@@ -11,7 +11,7 @@ import '../widgets/cached_tile_provider.dart';
 import '../widgets/glowing_bus_marker.dart';
 import '../widgets/driver_updates_list.dart';
 import '../utils/driver_history_helper.dart';
-import 'login_screen.dart';
+import 'driver_hub_screen.dart';
 
 class DriverTransmitterScreen extends StatefulWidget {
   final Map<String, dynamic> driverProfile;
@@ -359,7 +359,7 @@ class _DriverTransmitterScreenState extends State<DriverTransmitterScreen> {
 
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen(initialDriverMode: true)),
+      MaterialPageRoute(builder: (_) => DriverHubScreen(driverProfile: widget.driverProfile)),
       (route) => false,
     );
   }
