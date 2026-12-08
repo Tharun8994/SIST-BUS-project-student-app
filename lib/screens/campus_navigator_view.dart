@@ -387,9 +387,6 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
       if (b.name.startsWith('Campus Building ') && zoom < 18.0 && !hasFilter) {
         return false;
       }
-      if (zoom < 16.9 && !hasFilter && _priorityForBlock(b) < 55) {
-        return false;
-      }
       return true;
     }).toList();
 
@@ -398,10 +395,10 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
       (a, b) => _priorityForBlock(b).compareTo(_priorityForBlock(a)),
     );
 
-    // Gentle meter spacing keeps tags readable without hiding zoomed campus blocks.
+    // Show all named blocks at close zoom (`>= 17.1`); mild spacing only at mid zoom.
     final minSpacingMeters = hasFilter
-        ? 12.0
-        : (zoom < 17.0 ? 38.0 : (zoom < 17.6 ? 20.0 : 10.0));
+        ? 0.0
+        : (zoom < 17.1 ? 16.0 : 0.0);
 
     final placed = <CampusBlock>[];
     for (final block in candidates) {
@@ -553,26 +550,19 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
                         if (_cachedBoundaryLatLngs.isNotEmpty)
                           PolylineLayer(
                             polylines: [
-                              // Subtle soft ambient outer rim (Blue on Default, Cyan on Satellite)
-                              Polyline(
-                                points: _cachedBoundaryLatLngs,
-                                color: (isSatellite
-                                        ? const Color(0xFF38BDF8)
-                                        : const Color(0xFF1A73E8))
-                                    .withValues(alpha: isSatellite ? 0.16 : 0.10),
-                                strokeWidth: 5.0,
-                              ),
-                              // Crisp dashed Google-style campus boundary hairline
-                              Polyline(
-                                points: _cachedBoundaryLatLngs,
-                                color: (isSatellite
-                                        ? const Color(0xFF38BDF8)
-                                        : const Color(0xFF1A73E8))
-                                    .withValues(alpha: isSatellite ? 0.90 : 0.72),
-                                strokeWidth: 2.0,
-                                pattern: StrokePattern.dashed(
-                                  segments: const [9.0, 6.0],
+                              if (isSatellite)
+                                Polyline(
+                                  points: _cachedBoundaryLatLngs,
+                                  color: Colors.black.withValues(alpha: 0.45),
+                                  strokeWidth: 6.0,
                                 ),
+                              Polyline(
+                                points: _cachedBoundaryLatLngs,
+                                color: isSatellite
+                                    ? Colors.white.withValues(alpha: 0.95)
+                                    : const Color(0xFF111827)
+                                        .withValues(alpha: 0.90),
+                                strokeWidth: 4.0,
                               ),
                             ],
                           ),
