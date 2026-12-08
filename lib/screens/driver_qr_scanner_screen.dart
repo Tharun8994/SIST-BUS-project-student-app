@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/driver_history_helper.dart';
 import 'driver_transmitter_screen.dart';
 
 class DriverQrScannerScreen extends StatefulWidget {
@@ -99,6 +100,8 @@ class _DriverQrScannerScreenState extends State<DriverQrScannerScreen> {
         'vehicleNumber': vehicleNumber,
         'timing': timing,
       };
+
+      await recordDriverBusUsage(assignment);
 
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(

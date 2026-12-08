@@ -9,6 +9,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/cached_tile_provider.dart';
 import '../widgets/glowing_bus_marker.dart';
+import '../widgets/driver_updates_list.dart';
+import '../utils/driver_history_helper.dart';
+import 'login_screen.dart';
 
 class DriverTransmitterScreen extends StatefulWidget {
   final Map<String, dynamic> driverProfile;
@@ -312,27 +315,36 @@ class _DriverTransmitterScreenState extends State<DriverTransmitterScreen> {
     } catch (_) {}
   }
 
-  Future<void> _endTripAndExit() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('End Bus Trip?'),
-        content: Text('This will stop GPS transmission and mark $_busDisplayLabel offline.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay Live')),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('End Trip', style: TextStyle(color: Colors.redAccent)),
-          ),
-        ],
-      ),
-    );
-    if (confirm != true) return;
+  Future<void> _saveTripAndExit({bool skipConfirmWhenPaused = false}) async {
+    if (!skipConfirmWhenPaused || !_isPaused) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('End Bus Trip?'),
+          content: Text('This will stop GPS transmission and mark $_busDisplayLabel offline.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay Live')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Stop & Return', style: TextStyle(color: Colors.redAccent)),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+    }
 
     _heartbeatTimer?.cancel();
     _clockTimer?.cancel();
     await _positionSub?.cancel();
     await _setKeepScreenOn(false);
+
+    await recordDriverBusUsage(
+      widget.busAssignment,
+      distanceMeters: _totalDistanceMeters,
+      durationSec: _tripDuration.inSeconds,
+      pings: _pingsSent,
+    );
 
     try {
       await FirebaseFirestore.instance.collection('live_buses').doc(_busId).set({
@@ -346,7 +358,10 @@ class _DriverTransmitterScreenState extends State<DriverTransmitterScreen> {
     await prefs.setBool('driver_session_active', false);
 
     if (!mounted) return;
-    Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen(initialDriverMode: true)),
+      (route) => false,
+    );
   }
 
   String _formatDuration(Duration d) {
@@ -380,7 +395,7 @@ class _DriverTransmitterScreenState extends State<DriverTransmitterScreen> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _endTripAndExit();
+        if (!didPop) _saveTripAndExit(skipConfirmWhenPaused: true);
       },
       child: Scaffold(
         backgroundColor: const Color(0xFF0B0E14),
@@ -389,11 +404,26 @@ class _DriverTransmitterScreenState extends State<DriverTransmitterScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
             children: [
-              // Sleek Top Header Bar (no End Trip clutter at top)
+              // Sleek Top Header Bar with Back button + Live status + Updates + Timer + GPS Settings
               Row(
                 children: [
+                  InkWell(
+                    onTap: () => _saveTripAndExit(skipConfirmWhenPaused: true),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF161B24),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 16),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                     decoration: BoxDecoration(
                       color: statusColor.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(999),
@@ -417,8 +447,8 @@ class _DriverTransmitterScreenState extends State<DriverTransmitterScreen> {
                           style: TextStyle(
                             color: statusColor,
                             fontWeight: FontWeight.w900,
-                            fontSize: 12.5,
-                            letterSpacing: 0.5,
+                            fontSize: 12,
+                            letterSpacing: 0.4,
                           ),
                         ),
                       ],
@@ -426,7 +456,7 @@ class _DriverTransmitterScreenState extends State<DriverTransmitterScreen> {
                   ),
                   const Spacer(),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                     decoration: BoxDecoration(
                       color: const Color(0xFF161B24),
                       borderRadius: BorderRadius.circular(999),
@@ -436,20 +466,59 @@ class _DriverTransmitterScreenState extends State<DriverTransmitterScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(Icons.timer_outlined, color: Colors.white70, size: 14),
-                        const SizedBox(width: 5),
+                        const SizedBox(width: 4),
                         Text(
                           _formatDuration(_tripDuration),
                           style: const TextStyle(
                             color: Colors.white,
                             fontFamily: 'monospace',
                             fontWeight: FontWeight.w700,
-                            fontSize: 12,
+                            fontSize: 11.5,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
+                  StreamBuilder<QuerySnapshot>(
+                    stream: FirebaseFirestore.instance.collection('driver_notifications').snapshots(),
+                    builder: (context, notifSnap) {
+                      final count = notifSnap.data?.docs.length ?? 0;
+                      return InkWell(
+                        onTap: () => showDriverUpdatesSheet(context, currentBusNumber: _busNumber),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF161B24),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.white12),
+                          ),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              const Icon(Icons.campaign_outlined, color: Color(0xFF5AC8FA), size: 19),
+                              if (count > 0)
+                                Positioned(
+                                  top: 5,
+                                  right: 5,
+                                  child: Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFFF453A),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 6),
                   InkWell(
                     onTap: () async {
                       try {
@@ -814,7 +883,7 @@ class _DriverTransmitterScreenState extends State<DriverTransmitterScreen> {
                 Expanded(
                   flex: 2,
                   child: ElevatedButton.icon(
-                    onPressed: _endTripAndExit,
+                    onPressed: () => _saveTripAndExit(skipConfirmWhenPaused: true),
                     icon: const Icon(Icons.stop_circle_outlined, size: 19),
                     label: const Text(
                       'End Trip',

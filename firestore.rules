@@ -545,6 +545,23 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    function isValidDriverNotification(data) {
+      return hasOnlyAllowedFields([
+               'title', 'message', 'priority', 'imageBase64', 'imageUrl',
+               'targetBusNumber', 'createdAt', 'createdBy'
+             ]) &&
+             hasRequiredFields(['title', 'message', 'priority', 'createdAt', 'createdBy']) &&
+             validStringLength('title', 1, 160) &&
+             validStringLength('message', 1, 2000) &&
+             data.priority is string &&
+             data.priority in ['Normal', 'Important', 'Urgent'] &&
+             isValidOptionalString('imageBase64', 0, 450000) &&
+             isValidOptionalString('imageUrl', 0, 2000) &&
+             isValidOptionalString('targetBusNumber', 0, 40) &&
+             data.createdAt is timestamp &&
+             validStringLength('createdBy', 1, 128);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -655,6 +672,14 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isValidLiveBus(request.resource.data);
       allow update: if isValidLiveBus(request.resource.data);
+      allow delete: if true;
+    }
+
+    match /driver_notifications/{notifId} {
+      allow read: if true;
+      allow create: if isValidDriverNotification(request.resource.data);
+      allow update: if isValidDriverNotification(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
       allow delete: if true;
     }
 
