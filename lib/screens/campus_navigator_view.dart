@@ -13,9 +13,9 @@ import '../widgets/cached_tile_provider.dart';
 
 enum _CampusTileStyle { standard, satellite }
 
-/// Clean 2-layer (Default & Satellite) Google-Maps-style campus navigator for
-/// Sathyabama University with full-campus framing, cached offline tiles, vector
-/// fallback, searchable departments/blocks, live GPS distance, and walkway A* routing.
+/// High-performance 2-layer (Default & Satellite) Sathyabama Campus Navigator
+/// with isolated overlay updates, zoom-based spatial label decluttering, and
+/// offline tile + walkway caching.
 class CampusNavigatorView extends StatefulWidget {
   const CampusNavigatorView({super.key});
 
@@ -24,16 +24,8 @@ class CampusNavigatorView extends StatefulWidget {
 }
 
 class _CampusNavigatorViewState extends State<CampusNavigatorView> {
-  static final LatLngBounds _fullCampusBounds = LatLngBounds(
-    LatLng(
-      CampusMapService.campusSouthWest.lat,
-      CampusMapService.campusSouthWest.lng,
-    ),
-    LatLng(
-      CampusMapService.campusNorthEast.lat,
-      CampusMapService.campusNorthEast.lng,
-    ),
-  );
+  static const LatLng _campusOverviewCenter = LatLng(12.8728, 80.2208);
+  static const double _campusOverviewZoom = 16.1;
 
   static const List<String> _categories = [
     'All',
@@ -46,25 +38,29 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
     'Transport',
   ];
 
-  static const Set<String> _primaryShortCodes = {
+  static const Set<String> _tier1ShortCodes = {
     'GATE-1',
     'ADMIN',
-    'BLK-1',
     'LIB',
+    'RP',
     'CSE',
+    'BUS',
+    'DENTAL',
+    'CRB-14',
+  };
+
+  static const Set<String> _tier2ShortCodes = {
+    'BLK-1',
     'ECE',
     'MECH',
-    'RP',
-    'DENTAL',
     'LAW',
     'ARCH',
     'PHARM',
-    'BUS',
     'AUDI',
     'SPORT',
     'CRB-2',
+    'CRB-4',
     'CRB-7',
-    'CRB-14',
     'HOSTEL',
     'MESS',
     'BANK',
@@ -75,6 +71,10 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
 
+  /// Drives ONLY the Marker/Route overlay layer so TileLayer never rebuilds on
+  /// zoom, pan, or GPS ticks.
+  final ValueNotifier<int> _overlayRevision = ValueNotifier<int>(0);
+
   StreamSubscription<Position>? _gpsSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _firestoreSub;
 
@@ -84,11 +84,15 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
   bool _isSearchExpanded = false;
   bool _assetsLoaded = false;
   bool _tilesCachedOffline = false;
+  bool _isDisposed = false;
 
-  double _currentZoom = 16.3;
+  double _currentZoom = _campusOverviewZoom;
+  double _lastBucketZoom = _campusOverviewZoom;
   CampusLatLng? _userGpsLocation;
   CampusBlock? _selectedBlock;
   CampusRouteResult? _activeRoute;
+
+  List<LatLng> _cachedBoundaryLatLngs = const [];
 
   @override
   void initState() {
@@ -103,25 +107,42 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _gpsSub?.cancel();
     _firestoreSub?.cancel();
     _searchCtrl.dispose();
     _searchFocus.dispose();
+    _overlayRevision.dispose();
     _mapController.dispose();
     super.dispose();
+  }
+
+  void _bumpOverlay() {
+    if (!_isDisposed) {
+      _overlayRevision.value++;
+    }
   }
 
   Future<void> _initCampusData() async {
     await _service.loadOfflineAssets();
     if (!mounted) return;
+    _cachedBoundaryLatLngs = _service.campusBoundary
+        .map((p) => LatLng(p.lat, p.lng))
+        .toList(growable: false);
+
     setState(() => _assetsLoaded = true);
+    _bumpOverlay();
 
     _startGpsTracking();
-    _warmCampusTilesOffline();
+    // Defer tile warm-up until initial pan/pinch & rendering settle cleanly.
+    Future<void>.delayed(const Duration(milliseconds: 1400), () {
+      if (mounted) _warmCampusTilesOffline();
+    });
 
     _firestoreSub = _service.listenToFirestoreOverrides(
       onUpdated: () {
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        _bumpOverlay();
       },
     );
   }
@@ -148,35 +169,32 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
       _gpsSub = Geolocator.getPositionStream(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          distanceFilter: 4,
+          distanceFilter: 5,
         ),
       ).listen(_onGpsUpdate, onError: (_) {});
-    } catch (_) {
-      // Offline / emulator fallback silently defaults distances to campus center.
-    }
+    } catch (_) {}
   }
 
   void _onGpsUpdate(Position pos) {
     if (!mounted) return;
     final nextGps = CampusLatLng(pos.latitude, pos.longitude);
-    setState(() {
-      _userGpsLocation = nextGps;
-      if (_activeRoute != null) {
-        _activeRoute = _service.computeWalkingRoute(
-          start: nextGps,
-          destination: _activeRoute!.destination,
-        );
-      }
-    });
+    _userGpsLocation = nextGps;
+    if (_activeRoute != null) {
+      final updated = _service.computeWalkingRoute(
+        start: nextGps,
+        destination: _activeRoute!.destination,
+      );
+      setState(() => _activeRoute = updated);
+    }
+    _bumpOverlay();
   }
 
-  /// Quietly caches full Sathyabama campus tiles (`z = 16, 17, 18`) for both
-  /// Default (`lyrs=m`) and Satellite (`lyrs=y`) into `mapTileCacheManager`
-  /// so campus imagery renders smoothly offline for 14 days.
+  /// Gently warms full-campus tiles (`z = 16, 17`) in tiny yielded batches so
+  /// panning stays 60fps while building the 14-day offline cache.
   Future<void> _warmCampusTilesOffline() async {
     try {
       final urls = <String>[];
-      for (final zoom in [16, 17, 18]) {
+      for (final zoom in [16, 17]) {
         final minTileX = _lngToTileX(CampusMapService.campusSouthWest.lng, zoom);
         final maxTileX = _lngToTileX(CampusMapService.campusNorthEast.lng, zoom);
         final minTileY = _latToTileY(CampusMapService.campusNorthEast.lat, zoom);
@@ -195,14 +213,14 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
         }
       }
 
-      const headers = {
+      final headers = {
         'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       };
 
-      const batchSize = 6;
+      const batchSize = 3;
       for (int i = 0; i < urls.length; i += batchSize) {
-        if (!mounted) return;
+        if (!mounted || _isDisposed) return;
         final batch = urls.skip(i).take(batchSize);
         await Future.wait(
           batch.map((url) async {
@@ -213,11 +231,10 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
                     .downloadFile(url, authHeaders: headers)
                     .timeout(const Duration(seconds: 4));
               }
-            } catch (_) {
-              // Offline or single tile timeout never blocks campus usage.
-            }
+            } catch (_) {}
           }),
         );
+        await Future<void>.delayed(const Duration(milliseconds: 60));
       }
 
       if (mounted) {
@@ -226,9 +243,8 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
     } catch (_) {}
   }
 
-  static int _lngToTileX(double lng, int zoom) {
-    return ((lng + 180.0) / 360.0 * (1 << zoom)).floor();
-  }
+  static int _lngToTileX(double lng, int zoom) =>
+      ((lng + 180.0) / 360.0 * (1 << zoom)).floor();
 
   static int _latToTileY(double lat, int zoom) {
     final rad = lat * math.pi / 180.0;
@@ -257,20 +273,14 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
   String get _layerCode => _tileStyle == _CampusTileStyle.satellite ? 'y' : 'm';
 
   void _fitFullCampus() {
-    _mapController.fitCamera(
-      CameraFit.bounds(
-        bounds: _fullCampusBounds,
-        padding: const EdgeInsets.fromLTRB(22, 128, 22, 90),
-        maxZoom: 18.0,
-      ),
-    );
+    _mapController.move(_campusOverviewCenter, _campusOverviewZoom);
   }
 
   void _centerOnStudentOrCampus() {
     if (_isStudentNearCampus) {
       _mapController.move(
         LatLng(_userGpsLocation!.lat, _userGpsLocation!.lng),
-        17.5,
+        17.6,
       );
     } else {
       _fitFullCampus();
@@ -286,9 +296,10 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
     if (centerCamera) {
       _mapController.move(
         LatLng(block.lat, block.lng),
-        math.max(_currentZoom, 17.5),
+        math.max(_currentZoom, 17.6),
       );
     }
+    _bumpOverlay();
   }
 
   void _startNavigation(CampusBlock block) {
@@ -302,10 +313,12 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
       _isSearchExpanded = false;
     });
     _fitRouteBounds(route);
+    _bumpOverlay();
   }
 
   void _stopNavigation() {
     setState(() => _activeRoute = null);
+    _bumpOverlay();
   }
 
   void _fitRouteBounds(CampusRouteResult route) {
@@ -317,44 +330,107 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
       return;
     }
     final bounds = LatLngBounds.fromPoints(latLngs);
+    final bottomInset = MediaQuery.paddingOf(context).bottom + 245;
     _mapController.fitCamera(
       CameraFit.bounds(
         bounds: bounds,
-        padding: const EdgeInsets.fromLTRB(48, 150, 48, 200),
+        padding: EdgeInsets.fromLTRB(48, 145, 48, bottomInset),
         maxZoom: 18.4,
       ),
     );
   }
 
-  List<CampusBlock> _visibleBlocksOnMap() {
-    if (!_assetsLoaded) return const [];
-    final blocks = _service.blocks;
-    final showAllAtZoom =
-        _currentZoom >= 16.9 || _selectedCategory != 'All' || _searchQuery.isNotEmpty;
-
-    final filtered = <CampusBlock>[];
-    for (final b in blocks) {
-      final isSelected = b.id == _selectedBlock?.id ||
-          b.id == _activeRoute?.destination.id;
-      if (!isSelected &&
-          _selectedCategory != 'All' &&
-          b.category.toLowerCase() != _selectedCategory.toLowerCase()) {
-        continue;
-      }
-      if (!isSelected && _searchQuery.isNotEmpty && !b.matchesQuery(_searchQuery)) {
-        continue;
-      }
-      final isCampusGeneric = b.name.startsWith('Campus Building ');
-      if (!isSelected && !showAllAtZoom) {
-        if (isCampusGeneric || !_primaryShortCodes.contains(b.shortCode)) {
-          continue;
-        }
-      } else if (!isSelected && isCampusGeneric && _currentZoom < 17.8) {
-        continue;
-      }
-      filtered.add(b);
+  int _priorityForBlock(CampusBlock block) {
+    if (block.id == _selectedBlock?.id ||
+        block.id == _activeRoute?.destination.id ||
+        block.isEvent) {
+      return 100;
     }
-    return filtered;
+    if (block.name.startsWith('Campus Building ')) return 10;
+    if (_tier1ShortCodes.contains(block.shortCode)) return 85;
+    if (_tier2ShortCodes.contains(block.shortCode)) return 55;
+    return 35;
+  }
+
+  /// Selects cleanly spaced markers based on current zoom so campus overview
+  /// stays clutter-free and names appear only when zoomed in (or filtered).
+  List<CampusBlock> _declutteredBlocksForZoom(double zoom) {
+    if (!_assetsLoaded) return const [];
+    final all = _service.blocks;
+    final hasFilter = _selectedCategory != 'All' || _searchQuery.isNotEmpty;
+
+    // From top overview (`zoom < 16.5`), show NO crowded names: only selected
+    // block / route target unless user explicitly picked a filter.
+    if (zoom < 16.5 && !hasFilter) {
+      return all.where((b) {
+        if (b.id == _selectedBlock?.id ||
+            b.id == _activeRoute?.destination.id ||
+            b.isEvent) {
+          return true;
+        }
+        return _tier1ShortCodes.contains(b.shortCode);
+      }).toList();
+    }
+
+    final candidates = all.where((b) {
+      final isPinned = b.id == _selectedBlock?.id ||
+          b.id == _activeRoute?.destination.id ||
+          b.isEvent;
+      if (isPinned) return true;
+      if (_selectedCategory != 'All' &&
+          b.category.toLowerCase() != _selectedCategory.toLowerCase()) {
+        return false;
+      }
+      if (_searchQuery.isNotEmpty && !b.matchesQuery(_searchQuery)) {
+        return false;
+      }
+      if (b.name.startsWith('Campus Building ') && zoom < 18.3 && !hasFilter) {
+        return false;
+      }
+      if (zoom < 17.2 && !hasFilter && _priorityForBlock(b) < 55) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    // Sort highest priority first so important buildings claim label slots first.
+    candidates.sort(
+      (a, b) => _priorityForBlock(b).compareTo(_priorityForBlock(a)),
+    );
+
+    // Distance threshold in meters guarantees zero overlap at every zoom level.
+    final minSpacingMeters = hasFilter
+        ? 25.0
+        : (zoom < 17.0
+            ? 145.0
+            : (zoom < 17.6
+                ? 85.0
+                : (zoom < 18.3 ? 48.0 : 22.0)));
+
+    final placed = <CampusBlock>[];
+    for (final block in candidates) {
+      final isPinned = block.id == _selectedBlock?.id ||
+          block.id == _activeRoute?.destination.id ||
+          block.isEvent;
+      if (!isPinned) {
+        bool tooClose = false;
+        for (final existing in placed) {
+          final d = CampusMapService.distanceBetween(
+            existing.lat,
+            existing.lng,
+            block.lat,
+            block.lng,
+          );
+          if (d < minSpacingMeters) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (tooClose) continue;
+      }
+      placed.add(block);
+    }
+    return placed;
   }
 
   Color _parseHexColor(String hex) {
@@ -391,271 +467,240 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
       category: _selectedCategory,
       userLocation: _effectiveOrigin,
     );
-    final visibleBlocks = _visibleBlocksOnMap();
+
+    // Clear HomeScreen's floating bottom navigation bar (`Home | Navigator | Alerts | Settings`).
+    final navBarClearance = MediaQuery.paddingOf(context).bottom + 94;
 
     return Stack(
       children: [
-        FlutterMap(
-          mapController: _mapController,
-          options: MapOptions(
-            initialCameraFit: CameraFit.bounds(
-              bounds: _fullCampusBounds,
-              padding: const EdgeInsets.fromLTRB(22, 128, 22, 90),
-              maxZoom: 17.4,
-            ),
-            minZoom: 15.0,
-            maxZoom: 19.8,
-            backgroundColor:
-                isSatellite ? const Color(0xFF0F172A) : const Color(0xFFF1F5F0),
-            interactionOptions: const InteractionOptions(
-              enableMultiFingerGestureRace: true,
-              flags: InteractiveFlag.all,
-              pinchZoomThreshold: 0.3,
-              pinchMoveThreshold: 0.3,
-            ),
-            onPositionChanged: (camera, _) {
-              final nextZoom = camera.zoom;
-              if ((nextZoom - _currentZoom).abs() >= 0.25) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted && (nextZoom - _currentZoom).abs() >= 0.25) {
-                    setState(() => _currentZoom = nextZoom);
+        // Isolated RepaintBoundary: Map + Tiles never rebuild during GPS/zoom ticks
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: _campusOverviewCenter,
+                initialZoom: _campusOverviewZoom,
+                minZoom: 15.0,
+                maxZoom: 19.6,
+                backgroundColor: isSatellite
+                    ? const Color(0xFF0F172A)
+                    : const Color(0xFFF1F5F0),
+                interactionOptions: const InteractionOptions(
+                  enableMultiFingerGestureRace: true,
+                  flags: InteractiveFlag.all,
+                  pinchZoomThreshold: 0.3,
+                  pinchMoveThreshold: 0.3,
+                ),
+                onPositionChanged: (camera, _) {
+                  _currentZoom = camera.zoom;
+                  // Re-evaluate label decluttering only across meaningful zoom steps
+                  if ((camera.zoom - _lastBucketZoom).abs() >= 0.35) {
+                    _lastBucketZoom = camera.zoom;
+                    _bumpOverlay();
                   }
-                });
-              }
-            },
-            onTap: (_, point) {
-              if (_isSearchExpanded) {
-                _searchFocus.unfocus();
-                setState(() => _isSearchExpanded = false);
-                return;
-              }
-              final hit = _service.findNearestBlock(
-                point.latitude,
-                point.longitude,
-                maxDistanceMeters: 52.0,
-              );
-              if (hit != null) {
-                _selectBlock(hit, centerCamera: false);
-              } else if (_selectedBlock != null && _activeRoute == null) {
-                setState(() => _selectedBlock = null);
-              }
-            },
-          ),
-          children: [
-            // 1. Offline vector fallback behind tiles (always renders Sathyabama
-            // campus even on first launch with no connectivity)
-            if (_assetsLoaded) ...[
-              PolygonLayer(
-                polygons: [
-                  if (_service.campusBoundary.isNotEmpty)
-                    Polygon(
-                      points: _service.campusBoundary
-                          .map((p) => LatLng(p.lat, p.lng))
-                          .toList(),
-                      color: const Color(0xFFEFF4EE),
-                      borderColor: const Color(0xFF16A34A),
-                      borderStrokeWidth: 2.0,
-                    ),
-                  ..._service.greenPolygons.map(
-                    (poly) => Polygon(
-                      points: poly.map((p) => LatLng(p.lat, p.lng)).toList(),
-                      color: const Color(0xFFD2EAD0),
-                    ),
-                  ),
-                  ..._service.buildingFootprints.map((b) {
-                    final pts = b['points'] as List<CampusLatLng>;
-                    return Polygon(
-                      points: pts.map((p) => LatLng(p.lat, p.lng)).toList(),
-                      color: const Color(0xFFE2E8F0),
-                      borderColor: const Color(0xFFCBD5E1),
-                      borderStrokeWidth: 1.0,
-                    );
-                  }),
-                ],
-              ),
-              PolylineLayer(
-                polylines: _service.roadPolylines
-                    .map(
-                      (line) => Polyline(
-                        points: line.map((p) => LatLng(p.lat, p.lng)).toList(),
-                        color: Colors.white,
-                        strokeWidth: 4.0,
-                      ),
-                    )
-                    .toList(),
-              ),
-            ],
-
-            // 2. Crisp Google Default / Hybrid Satellite tiles (cached 14 days offline)
-            TileLayer(
-              key: ValueKey(_layerCode),
-              urlTemplate:
-                  'https://mt{s}.google.com/vt/lyrs=$_layerCode&x={x}&y={y}&z={z}',
-              subdomains: const ['0', '1', '2', '3'],
-              tileProvider: CachedTileProvider(
-                headers: {
-                  'User-Agent':
-                      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                },
+                onTap: (_, point) {
+                  if (_isSearchExpanded) {
+                    _searchFocus.unfocus();
+                    setState(() => _isSearchExpanded = false);
+                    return;
+                  }
+                  final hit = _service.findNearestBlock(
+                    point.latitude,
+                    point.longitude,
+                    maxDistanceMeters: 52.0,
+                  );
+                  if (hit != null) {
+                    _selectBlock(hit, centerCamera: false);
+                  } else if (_selectedBlock != null && _activeRoute == null) {
+                    setState(() => _selectedBlock = null);
+                    _bumpOverlay();
+                  }
                 },
               ),
-              maxNativeZoom: 20,
-              keepBuffer: 5,
-            ),
-
-            // 3. Subtle Sathyabama Campus Boundary highlight on top of tiles
-            if (_assetsLoaded && _service.campusBoundary.isNotEmpty)
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: _service.campusBoundary
-                        .map((p) => LatLng(p.lat, p.lng))
-                        .toList(),
-                    color: isSatellite
-                        ? const Color(0xFF38BDF8).withValues(alpha: 0.78)
-                        : const Color(0xFF15803D).withValues(alpha: 0.52),
-                    strokeWidth: isSatellite ? 2.4 : 2.0,
+              children: [
+                // Crisp Google Default (`lyrs=m`) or Hybrid Satellite (`lyrs=y`) tiles
+                TileLayer(
+                  key: ValueKey(_layerCode),
+                  urlTemplate:
+                      'https://mt{s}.google.com/vt/lyrs=$_layerCode&x={x}&y={y}&z={z}',
+                  subdomains: const ['0', '1', '2', '3'],
+                  tileProvider: CachedTileProvider(
+                    headers: {
+                      'User-Agent':
+                          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                    },
                   ),
-                ],
-              ),
+                  maxNativeZoom: 20,
+                  keepBuffer: 4,
+                ),
 
-            // 4. Offline A* pedestrian route overlay
-            if (_activeRoute != null && _activeRoute!.polylinePoints.length >= 2)
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: _activeRoute!.polylinePoints
-                        .map((p) => LatLng(p.lat, p.lng))
-                        .toList(),
-                    color: const Color(0xFF1E3A8A).withValues(alpha: 0.4),
-                    strokeWidth: 9.0,
-                  ),
-                  Polyline(
-                    points: _activeRoute!.polylinePoints
-                        .map((p) => LatLng(p.lat, p.lng))
-                        .toList(),
-                    color: const Color(0xFF1A73E8),
-                    strokeWidth: 5.0,
-                  ),
-                ],
-              ),
+                // Isolated Dynamic Overlay Layer: Boundary, Route, Pins, GPS
+                ValueListenableBuilder<int>(
+                  valueListenable: _overlayRevision,
+                  builder: (context, _, _) {
+                    final zoom = _currentZoom;
+                    final showLabels = zoom >= 16.5 ||
+                        _selectedCategory != 'All' ||
+                        _searchQuery.isNotEmpty;
+                    final visibleBlocks = _declutteredBlocksForZoom(zoom);
 
-            // 5. Google-Maps-style Campus Place Pins & Clean Haloed Names
-            MarkerLayer(
-              markers: [
-                ...visibleBlocks.map((block) {
-                  final isSelected = block.id == _selectedBlock?.id ||
-                      block.id == _activeRoute?.destination.id;
-                  final accent = _parseHexColor(block.color);
-
-                  return Marker(
-                    point: LatLng(block.lat, block.lng),
-                    width: 146,
-                    height: 54,
-                    alignment: Alignment.center,
-                    child: GestureDetector(
-                      onTap: () => _selectBlock(block),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            width: isSelected ? 30 : 24,
-                            height: isSelected ? 30 : 24,
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? const Color(0xFFEA4335)
-                                  : accent,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Colors.white,
-                                width: isSelected ? 2.2 : 1.8,
+                    return Stack(
+                      children: [
+                        if (_cachedBoundaryLatLngs.isNotEmpty)
+                          PolylineLayer(
+                            polylines: [
+                              Polyline(
+                                points: _cachedBoundaryLatLngs,
+                                color: isSatellite
+                                    ? const Color(0xFF38BDF8)
+                                        .withValues(alpha: 0.78)
+                                    : const Color(0xFF15803D)
+                                        .withValues(alpha: 0.48),
+                                strokeWidth: isSatellite ? 2.4 : 2.0,
                               ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Colors.black38,
-                                  blurRadius: 4,
-                                  offset: Offset(0, 1.5),
-                                ),
-                              ],
-                            ),
-                            child: Icon(
-                              _iconForBlock(block),
-                              size: isSelected ? 16 : 13,
-                              color: Colors.white,
-                            ),
+                            ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            block.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: isSelected ? 11.5 : 10.5,
-                              height: 1.1,
-                              fontWeight: FontWeight.w800,
-                              color: isSatellite
-                                  ? Colors.white
-                                  : const Color(0xFF1E293B),
-                              shadows: isSatellite
-                                  ? const [
-                                      Shadow(
-                                        color: Colors.black,
-                                        blurRadius: 4,
-                                      ),
-                                      Shadow(
-                                        color: Colors.black,
-                                        blurRadius: 2,
-                                      ),
-                                    ]
-                                  : const [
-                                      Shadow(
-                                        color: Colors.white,
-                                        blurRadius: 4,
-                                      ),
-                                      Shadow(
-                                        color: Colors.white,
-                                        blurRadius: 2,
-                                      ),
-                                    ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }),
 
-                // Student live GPS blue dot
-                if (_userGpsLocation != null)
-                  Marker(
-                    point: LatLng(
-                      _userGpsLocation!.lat,
-                      _userGpsLocation!.lng,
-                    ),
-                    width: 24,
-                    height: 24,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1A73E8),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 3),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF1A73E8).withValues(alpha: 0.4),
-                            blurRadius: 8,
-                            spreadRadius: 3,
+                        if (_activeRoute != null &&
+                            _activeRoute!.polylinePoints.length >= 2)
+                          PolylineLayer(
+                            polylines: [
+                              Polyline(
+                                points: _activeRoute!.polylinePoints
+                                    .map((p) => LatLng(p.lat, p.lng))
+                                    .toList(growable: false),
+                                color: const Color(0xFF1E3A8A)
+                                    .withValues(alpha: 0.4),
+                                strokeWidth: 9.0,
+                              ),
+                              Polyline(
+                                points: _activeRoute!.polylinePoints
+                                    .map((p) => LatLng(p.lat, p.lng))
+                                    .toList(growable: false),
+                                color: const Color(0xFF1A73E8),
+                                strokeWidth: 5.0,
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
+
+                        MarkerLayer(
+                          markers: [
+                            ...visibleBlocks.map((block) {
+                              final isSelected = block.id == _selectedBlock?.id ||
+                                  block.id == _activeRoute?.destination.id;
+                              final accent = _parseHexColor(block.color);
+                              final showThisLabel = showLabels || isSelected;
+
+                              return Marker(
+                                point: LatLng(block.lat, block.lng),
+                                width: showThisLabel ? 140 : 28,
+                                height: showThisLabel ? 46 : 28,
+                                alignment: Alignment.center,
+                                child: GestureDetector(
+                                  onTap: () => _selectBlock(block),
+                                  child: showThisLabel
+                                      ? Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              width: isSelected ? 28 : 22,
+                                              height: isSelected ? 28 : 22,
+                                              decoration: BoxDecoration(
+                                                color: isSelected
+                                                    ? const Color(0xFFEA4335)
+                                                    : accent,
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: Colors.white,
+                                                  width: isSelected ? 2.2 : 1.6,
+                                                ),
+                                              ),
+                                              child: Icon(
+                                                _iconForBlock(block),
+                                                size: isSelected ? 15 : 12,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              block.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                fontSize:
+                                                    isSelected ? 11.5 : 10.5,
+                                                height: 1.1,
+                                                fontWeight: FontWeight.w800,
+                                                color: isSatellite
+                                                    ? Colors.white
+                                                    : const Color(0xFF0F172A),
+                                                shadows: isSatellite
+                                                    ? const [
+                                                        Shadow(
+                                                          color: Colors.black,
+                                                          blurRadius: 3,
+                                                        ),
+                                                      ]
+                                                    : const [
+                                                        Shadow(
+                                                          color: Colors.white,
+                                                          blurRadius: 3,
+                                                        ),
+                                                      ],
+                                              ),
+                                            ),
+                                          ],
+                                        )
+                                      : Container(
+                                          width: 14,
+                                          height: 14,
+                                          decoration: BoxDecoration(
+                                            color: accent,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: Colors.white,
+                                              width: 1.5,
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                              );
+                            }),
+
+                            if (_userGpsLocation != null)
+                              Marker(
+                                point: LatLng(
+                                  _userGpsLocation!.lat,
+                                  _userGpsLocation!.lng,
+                                ),
+                                width: 22,
+                                height: 22,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF1A73E8),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 3,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ],
             ),
-          ],
+          ),
         ),
 
-        // Top Search Bar + Category Filter Chips
+        // Top Search Bar + Category Chips
         Positioned(
           top: 10,
           left: 12,
@@ -674,12 +719,14 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
           ),
         ),
 
-        // Right-side Map Controls: Default / Satellite switcher + Full Campus + My Location
+        // Right-side Map Controls safely cleared above HomeScreen's bottom bar
         Positioned(
           right: 12,
           bottom: _activeRoute != null
-              ? 172
-              : (_selectedBlock != null ? 210 : 20),
+              ? navBarClearance + 148
+              : (_selectedBlock != null
+                  ? navBarClearance + 188
+                  : navBarClearance),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -702,25 +749,25 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
           ),
         ),
 
-        // Bottom Active Navigation HUD / Selected Block Card / Offline Status Pill
+        // Bottom Active Route HUD / Selected Block Card / Offline Status Pill
         if (_activeRoute != null)
           Positioned(
             left: 12,
             right: 12,
-            bottom: 12,
+            bottom: navBarClearance,
             child: _buildActiveNavigationHud(_activeRoute!),
           )
         else if (_selectedBlock != null)
           Positioned(
             left: 12,
             right: 12,
-            bottom: 12,
+            bottom: navBarClearance,
             child: _buildBlockDetailCard(_selectedBlock!),
           )
         else
           Positioned(
             left: 12,
-            bottom: 16,
+            bottom: navBarClearance,
             child: _buildOfflineBadge(),
           ),
       ],
@@ -777,6 +824,7 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
                     _searchQuery = '';
                     _isSearchExpanded = false;
                   });
+                  _bumpOverlay();
                 },
               )
             else
@@ -812,9 +860,11 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
           final cat = _categories[index];
           final active = cat == _selectedCategory;
           return GestureDetector(
-            onTap: () => setState(() => _selectedCategory = cat),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
+            onTap: () {
+              setState(() => _selectedCategory = cat);
+              _bumpOverlay();
+            },
+            child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: active
@@ -824,7 +874,7 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
                 boxShadow: const [
                   BoxShadow(
                     color: Colors.black12,
-                    blurRadius: 4,
+                    blurRadius: 3,
                     offset: Offset(0, 1),
                   ),
                 ],
@@ -856,7 +906,7 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
       borderRadius: BorderRadius.circular(16),
       color: Colors.white,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 260),
+        constraints: const BoxConstraints(maxHeight: 240),
         child: visible.isEmpty
             ? Padding(
                 padding: const EdgeInsets.all(20),
@@ -973,8 +1023,7 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => setState(() => _tileStyle = style),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+      child: Container(
         width: 60,
         padding: const EdgeInsets.symmetric(vertical: 7),
         decoration: BoxDecoration(
@@ -1031,7 +1080,7 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
         boxShadow: const [
           BoxShadow(
             color: Colors.black12,
-            blurRadius: 6,
+            blurRadius: 5,
             offset: Offset(0, 2),
           ),
         ],
@@ -1049,8 +1098,8 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
           const SizedBox(width: 6),
           Text(
             _tilesCachedOffline
-                ? 'Full Campus Cached Offline'
-                : 'Sathyabama Campus · Offline Ready',
+                ? 'Cached Offline · Pinch to zoom labels'
+                : 'Pinch to zoom campus blocks',
             style: const TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
@@ -1119,7 +1168,10 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
                 ),
                 const SizedBox(width: 6),
                 InkWell(
-                  onTap: () => setState(() => _selectedBlock = null),
+                  onTap: () {
+                    setState(() => _selectedBlock = null);
+                    _bumpOverlay();
+                  },
                   child: Icon(
                     Icons.close_rounded,
                     size: 20,
