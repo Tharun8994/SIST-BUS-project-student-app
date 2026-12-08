@@ -59,7 +59,7 @@ class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
                     ),
                     child: Row(
                       children: [
-                        _buildSegment('Campus 3D', Icons.view_in_ar_rounded, 0),
+                        _buildSegment('Campus', Icons.map_outlined, 0),
                         _buildSegment('Bus Routes', Icons.directions_bus_rounded, 1),
                         _buildSegment('Safety', Icons.shield_rounded, 2),
                       ],
