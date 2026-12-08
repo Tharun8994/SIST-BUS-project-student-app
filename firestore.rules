@@ -90,7 +90,7 @@ rules_version = '2';
 // Fields:
 //   - title: string (required, length 1..160)
 //   - body: string (required, length 1..1000)
-//   - type: string (required, in ['bus_route', 'route_pdf', 'safety_measure', 'lost_found', 'incident_reply', 'general'])
+//   - type: string (required, in ['bus_route', 'route_pdf', 'safety_measure', 'lost_found', 'incident_reply', 'bus_request', 'general'])
 //   - priority: string (required, in ['Normal', 'Important', 'Urgent'])
 //   - refCollection: string (optional, length 0..50)
 //   - refId: string (optional, length 0..150)
@@ -140,6 +140,28 @@ rules_version = '2';
 //   - adminReply: string (optional, length 0..2000)
 //   - repliedBy: string (optional, length 0..128)
 //   - repliedAt: timestamp (optional)
+//   - createdAt: timestamp (required, immutable on update)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: bus_requests
+// Document ID: {requestId}
+// Fields:
+//   - requesterUid: string (required, length 1..128, immutable on update)
+//   - requesterName: string (required, length 1..120)
+//   - requesterRole: string (required, in ['student', 'staff'])
+//   - requesterRegNo: string (optional, length 0..60)
+//   - requesterDepartment: string (optional, length 0..120)
+//   - requesterYear: string (optional, length 0..60)
+//   - requesterPhoto: string (optional, length 0..1000)
+//   - lat: number (required, -90..90)
+//   - lng: number (required, -180..180)
+//   - locationLabel: string (optional, length 0..200)
+//   - note: string (optional, length 0..500)
+//   - status: string (required, in ['Pending', 'Allocated', 'Not Possible', 'Cancelled'])
+//   - adminMessage: string (optional, length 0..500)
+//   - allocatedBusNumber: string (optional, length 0..40)
+//   - respondedBy: string (optional, length 0..128)
+//   - respondedAt: timestamp (optional)
 //   - createdAt: timestamp (required, immutable on update)
 //   - updatedAt: timestamp (optional)
 //
@@ -350,7 +372,7 @@ service cloud.firestore {
              validStringLength('title', 1, 160) &&
              validStringLength('body', 1, 1000) &&
              data.type is string &&
-             data.type in ['bus_route', 'route_pdf', 'safety_measure', 'lost_found', 'incident_reply', 'general'] &&
+             data.type in ['bus_route', 'route_pdf', 'safety_measure', 'lost_found', 'incident_reply', 'bus_request', 'general'] &&
              data.priority is string &&
              data.priority in ['Normal', 'Important', 'Urgent'] &&
              isValidOptionalString('refCollection', 0, 50) &&
@@ -429,6 +451,40 @@ service cloud.firestore {
              isValidOptionalString('adminReply', 0, 2000) &&
              isValidOptionalString('repliedBy', 0, 128) &&
              isValidOptionalTimestamp('repliedAt') &&
+             data.createdAt is timestamp &&
+             isValidOptionalTimestamp('updatedAt');
+    }
+
+    function isValidBusRequest(data) {
+      return hasOnlyAllowedFields([
+               'requesterUid', 'requesterName', 'requesterRole',
+               'requesterRegNo', 'requesterDepartment', 'requesterYear', 'requesterPhoto',
+               'lat', 'lng', 'locationLabel', 'note',
+               'status', 'adminMessage', 'allocatedBusNumber',
+               'respondedBy', 'respondedAt', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'requesterUid', 'requesterName', 'requesterRole',
+               'lat', 'lng', 'status', 'createdAt'
+             ]) &&
+             validStringLength('requesterUid', 1, 128) &&
+             validStringLength('requesterName', 1, 120) &&
+             data.requesterRole is string &&
+             data.requesterRole in ['student', 'staff'] &&
+             isValidOptionalString('requesterRegNo', 0, 60) &&
+             isValidOptionalString('requesterDepartment', 0, 120) &&
+             isValidOptionalString('requesterYear', 0, 60) &&
+             isValidOptionalString('requesterPhoto', 0, 1000) &&
+             isValidNumberRange('lat', -90, 90) &&
+             isValidNumberRange('lng', -180, 180) &&
+             isValidOptionalString('locationLabel', 0, 200) &&
+             isValidOptionalString('note', 0, 500) &&
+             data.status is string &&
+             data.status in ['Pending', 'Allocated', 'Not Possible', 'Cancelled'] &&
+             isValidOptionalString('adminMessage', 0, 500) &&
+             isValidOptionalString('allocatedBusNumber', 0, 40) &&
+             isValidOptionalString('respondedBy', 0, 128) &&
+             isValidOptionalTimestamp('respondedAt') &&
              data.createdAt is timestamp &&
              isValidOptionalTimestamp('updatedAt');
     }
@@ -518,6 +574,16 @@ service cloud.firestore {
                        isValidIncidentReport(request.resource.data);
       allow update: if isValidIncidentReport(request.resource.data) &&
                        areImmutableFieldsUnchanged(['reporterUid', 'createdAt']);
+      allow delete: if true;
+    }
+
+    match /bus_requests/{requestId} {
+      allow read: if true;
+      allow create: if isAuthenticated() &&
+                       request.resource.data.requesterUid == request.auth.uid &&
+                       isValidBusRequest(request.resource.data);
+      allow update: if isValidBusRequest(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['requesterUid', 'createdAt']);
       allow delete: if true;
     }
 

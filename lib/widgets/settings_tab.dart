@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../screens/lost_and_found_screen.dart';
 import '../screens/incident_report_screen.dart';
+import '../screens/bus_request_screen.dart';
 import '../utils/image_base64_helper.dart';
 
 class SettingsTab extends StatelessWidget {
@@ -201,6 +202,60 @@ class SettingsTab extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => IncidentReportScreen(userData: userData),
+                    ),
+                  ),
+                );
+              },
+            ),
+
+            const SizedBox(height: 12),
+
+            // 3. Bus Request (1 km Location Group)
+            StreamBuilder<QuerySnapshot>(
+              stream: uid.isEmpty
+                  ? const Stream.empty()
+                  : FirebaseFirestore.instance
+                      .collection('bus_requests')
+                      .where('requesterUid', isEqualTo: uid)
+                      .snapshots(),
+              builder: (context, snap) {
+                final docs = (snap.data?.docs ?? []).toList();
+                docs.sort((a, b) {
+                  final aMs = ((a.data() as Map<String, dynamic>)['createdAt'] as Timestamp?)
+                          ?.millisecondsSinceEpoch ??
+                      0;
+                  final bMs = ((b.data() as Map<String, dynamic>)['createdAt'] as Timestamp?)
+                          ?.millisecondsSinceEpoch ??
+                      0;
+                  return bMs.compareTo(aMs);
+                });
+                final latestStatus = docs.isNotEmpty
+                    ? (docs.first.data() as Map<String, dynamic>)['status']?.toString()
+                    : null;
+                final badgeText = latestStatus == 'Allocated'
+                    ? 'Bus Allocated'
+                    : latestStatus == 'Not Possible'
+                        ? 'Not Possible'
+                        : latestStatus == 'Pending'
+                            ? 'Pending'
+                            : 'Request Bus';
+                final badgeColor = latestStatus == 'Allocated'
+                    ? const Color(0xFF34C759)
+                    : latestStatus == 'Not Possible'
+                        ? const Color(0xFFFF3B30)
+                        : latestStatus == 'Pending'
+                            ? const Color(0xFFFF9500)
+                            : const Color(0xFF5856D6);
+                return _featureCard(
+                  icon: Icons.directions_bus_filled_rounded,
+                  iconBg: const Color(0xFF5856D6),
+                  title: 'Bus Request',
+                  subtitle: 'Request a bus from your GPS location (grouped within 1 km)',
+                  badgeText: badgeText,
+                  badgeColor: badgeColor,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => BusRequestScreen(userData: userData),
                     ),
                   ),
                 );

@@ -104,11 +104,13 @@ class AlertsTab extends StatelessWidget {
 
                       final icon = type == 'bus_route'
                           ? Icons.directions_bus_rounded
-                          : type == 'lost_found'
-                              ? Icons.inventory_2_rounded
-                              : type == 'route_pdf'
-                                  ? Icons.picture_as_pdf_rounded
-                                  : (type == 'safety_measure' ? Icons.shield_rounded : Icons.campaign_rounded);
+                          : type == 'bus_request'
+                              ? Icons.hail_rounded
+                              : type == 'lost_found'
+                                  ? Icons.inventory_2_rounded
+                                  : type == 'route_pdf'
+                                      ? Icons.picture_as_pdf_rounded
+                                      : (type == 'safety_measure' ? Icons.shield_rounded : Icons.campaign_rounded);
                       final accent = priority == 'Urgent'
                           ? Colors.redAccent
                           : (priority == 'Important' ? Colors.orange : Colors.blueAccent);
