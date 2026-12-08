@@ -489,6 +489,62 @@ service cloud.firestore {
              isValidOptionalTimestamp('updatedAt');
     }
 
+    function isValidDriverQrPass(data) {
+      return hasOnlyAllowedFields([
+               'passCode', 'busNumber', 'routeTitle', 'vehicleNumber', 'timing',
+               'routeStops', 'isActive', 'assignedDriverName', 'assignedDriverPhone',
+               'assignedDriverAge', 'lastScannedAt', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['passCode', 'busNumber', 'isActive', 'createdAt']) &&
+             validStringLength('passCode', 1, 80) &&
+             validStringLength('busNumber', 1, 40) &&
+             isValidOptionalString('routeTitle', 0, 150) &&
+             isValidOptionalString('vehicleNumber', 0, 40) &&
+             isValidOptionalString('timing', 0, 80) &&
+             isValidOptionalString('routeStops', 0, 3000) &&
+             data.isActive is bool &&
+             isValidOptionalString('assignedDriverName', 0, 120) &&
+             isValidOptionalString('assignedDriverPhone', 0, 30) &&
+             isValidOptionalNumber('assignedDriverAge', 0, 100) &&
+             isValidOptionalTimestamp('lastScannedAt') &&
+             data.createdAt is timestamp &&
+             isValidOptionalTimestamp('updatedAt');
+    }
+
+    function isValidLiveBus(data) {
+      return hasOnlyAllowedFields([
+               'busId', 'passId', 'busNumber', 'routeTitle', 'vehicleNumber', 'timing',
+               'driverName', 'driverPhone', 'driverAge',
+               'lat', 'lng', 'speed', 'heading', 'accuracy',
+               'isLive', 'source', 'lastPingMs', 'startedAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'busId', 'busNumber', 'driverName', 'driverPhone', 'driverAge',
+               'lat', 'lng', 'speed', 'isLive', 'source', 'lastPingMs', 'startedAt', 'updatedAt'
+             ]) &&
+             validStringLength('busId', 1, 128) &&
+             isValidOptionalString('passId', 0, 128) &&
+             validStringLength('busNumber', 1, 40) &&
+             isValidOptionalString('routeTitle', 0, 150) &&
+             isValidOptionalString('vehicleNumber', 0, 40) &&
+             isValidOptionalString('timing', 0, 80) &&
+             validStringLength('driverName', 1, 120) &&
+             validStringLength('driverPhone', 1, 30) &&
+             isValidNumberRange('driverAge', 16, 100) &&
+             isValidNumberRange('lat', -90, 90) &&
+             isValidNumberRange('lng', -180, 180) &&
+             isValidNumberRange('speed', 0, 300) &&
+             isValidOptionalNumber('heading', -1, 360) &&
+             isValidOptionalNumber('accuracy', 0, 5000) &&
+             data.isLive is bool &&
+             data.source is string &&
+             data.source in ['byod_phone', 'esp32'] &&
+             data.lastPingMs is number &&
+             data.lastPingMs >= 0 &&
+             data.startedAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -584,6 +640,21 @@ service cloud.firestore {
                        isValidBusRequest(request.resource.data);
       allow update: if isValidBusRequest(request.resource.data) &&
                        areImmutableFieldsUnchanged(['requesterUid', 'createdAt']);
+      allow delete: if true;
+    }
+
+    match /driver_qr_passes/{passId} {
+      allow read: if true;
+      allow create: if isValidDriverQrPass(request.resource.data);
+      allow update: if isValidDriverQrPass(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if true;
+    }
+
+    match /live_buses/{busId} {
+      allow read: if true;
+      allow create: if isValidLiveBus(request.resource.data);
+      allow update: if isValidLiveBus(request.resource.data);
       allow delete: if true;
     }
 

@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart'; // Added for local 
 import 'dart:convert'; // Added for JSON encoding
 import 'dart:ui';
 import 'qr_scanner_screen.dart';
+import 'driver_qr_scanner_screen.dart';
+import 'driver_transmitter_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -17,9 +19,93 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _regNoController = TextEditingController();
   final _dobController = TextEditingController();
+  final _driverNameController = TextEditingController();
+  final _driverPhoneController = TextEditingController();
+  final _driverAgeController = TextEditingController();
+
   bool _isLoading = false;
   bool _obscurePassword = true;
   bool _isDriverMode = false;
+  bool _isEditingDriverProfile = false;
+  Map<String, dynamic>? _savedDriverProfile;
+  Map<String, dynamic>? _savedBusAssignment;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDriverCache();
+  }
+
+  Future<void> _loadDriverCache() async {
+    final prefs = await SharedPreferences.getInstance();
+    final rawProfile = prefs.getString('driver_profile');
+    final rawAssignment = prefs.getString('driver_bus_assignment');
+
+    Map<String, dynamic>? parsedProfile;
+    Map<String, dynamic>? parsedAssignment;
+
+    if (rawProfile != null && rawProfile.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawProfile);
+        if (decoded is Map<String, dynamic>) parsedProfile = decoded;
+      } catch (_) {}
+    }
+    if (rawAssignment != null && rawAssignment.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawAssignment);
+        if (decoded is Map<String, dynamic>) parsedAssignment = decoded;
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _savedDriverProfile = parsedProfile;
+      _savedBusAssignment = parsedAssignment;
+      if (parsedProfile != null) {
+        _driverNameController.text = parsedProfile['name']?.toString() ?? '';
+        _driverPhoneController.text = parsedProfile['phone']?.toString() ?? '';
+        _driverAgeController.text = parsedProfile['age']?.toString() ?? '';
+      }
+    });
+  }
+
+  Future<void> _saveDriverProfile() async {
+    final name = _driverNameController.text.trim();
+    final phone = _driverPhoneController.text.trim();
+    final age = int.tryParse(_driverAgeController.text.trim());
+
+    if (name.isEmpty) {
+      _showErrorDialog('Missing Name', 'Please enter the driver full name.');
+      return;
+    }
+    if (phone.length < 7) {
+      _showErrorDialog('Invalid Phone', 'Please enter a valid phone number.');
+      return;
+    }
+    if (age == null || age < 18 || age > 100) {
+      _showErrorDialog('Invalid Age', 'Please enter a valid age between 18 and 100.');
+      return;
+    }
+
+    final profile = <String, dynamic>{
+      'name': name,
+      'phone': phone,
+      'age': age,
+    };
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('driver_profile', jsonEncode(profile));
+
+    if (!mounted) return;
+    setState(() {
+      _savedDriverProfile = profile;
+      _isEditingDriverProfile = false;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Driver profile saved locally! Now scan the Bus QR code.')),
+    );
+  }
 
   void _showErrorDialog(String title, String message) {
     showDialog(
@@ -159,6 +245,9 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _regNoController.dispose();
     _dobController.dispose();
+    _driverNameController.dispose();
+    _driverPhoneController.dispose();
+    _driverAgeController.dispose();
     super.dispose();
   }
 
@@ -438,28 +527,208 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ] else ...[
-                            // Blank placeholder area for Driver login details
-                            Container(
-                              height: 240,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  width: 1,
-                                ),
-                              ),
-                              child: Text(
-                                'DRIVER LOGIN',
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.45),
+                            if (_savedDriverProfile == null || _isEditingDriverProfile) ...[
+                              Text(
+                                _savedDriverProfile == null
+                                    ? 'CREATE DRIVER PROFILE'
+                                    : 'EDIT DRIVER PROFILE',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
                                   fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 2,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.5,
                                 ),
                               ),
-                            ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Saved locally on this phone and attached automatically when you scan a Bus QR.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12),
+                              ),
+                              const SizedBox(height: 18),
+                              TextField(
+                                controller: _driverNameController,
+                                textCapitalization: TextCapitalization.words,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: InputDecoration(
+                                  labelText: 'Driver Name',
+                                  labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+                                  prefixIcon: const Icon(Icons.person_outline_rounded, color: Colors.white70),
+                                  filled: true,
+                                  fillColor: Colors.black.withValues(alpha: 0.22),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              TextField(
+                                controller: _driverPhoneController,
+                                keyboardType: TextInputType.phone,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: InputDecoration(
+                                  labelText: 'Phone Number',
+                                  labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+                                  prefixIcon: const Icon(Icons.phone_outlined, color: Colors.white70),
+                                  filled: true,
+                                  fillColor: Colors.black.withValues(alpha: 0.22),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              TextField(
+                                controller: _driverAgeController,
+                                keyboardType: TextInputType.number,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: InputDecoration(
+                                  labelText: 'Age',
+                                  labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+                                  prefixIcon: const Icon(Icons.cake_outlined, color: Colors.white70),
+                                  filled: true,
+                                  fillColor: Colors.black.withValues(alpha: 0.22),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 22),
+                              SizedBox(
+                                height: 50,
+                                child: ElevatedButton.icon(
+                                  onPressed: _saveDriverProfile,
+                                  icon: const Icon(Icons.save_rounded, size: 20),
+                                  label: const Text(
+                                    'SAVE PROFILE & CONTINUE',
+                                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, letterSpacing: 1),
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: Colors.black,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                  ),
+                                ),
+                              ),
+                              if (_savedDriverProfile != null) ...[
+                                const SizedBox(height: 10),
+                                TextButton(
+                                  onPressed: () => setState(() => _isEditingDriverProfile = false),
+                                  child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
+                                ),
+                              ],
+                            ] else ...[
+                              Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.25),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.18),
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        (_savedDriverProfile!['name']?.toString() ?? 'D').isNotEmpty
+                                            ? _savedDriverProfile!['name'].toString()[0].toUpperCase()
+                                            : 'D',
+                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            _savedDriverProfile!['name']?.toString() ?? 'Driver',
+                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '📞 ${_savedDriverProfile!['phone']} · Age ${_savedDriverProfile!['age']}',
+                                            style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Edit Profile',
+                                      onPressed: () => setState(() => _isEditingDriverProfile = true),
+                                      icon: const Icon(Icons.edit_rounded, color: Colors.white70, size: 20),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              SizedBox(
+                                height: 52,
+                                child: ElevatedButton.icon(
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => DriverQrScannerScreen(
+                                          driverProfile: _savedDriverProfile!,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 22),
+                                  label: const FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      'SCAN BUS QR TO START GPS',
+                                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 1),
+                                    ),
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: Colors.black,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                  ),
+                                ),
+                              ),
+                              if (_savedBusAssignment != null &&
+                                  (_savedBusAssignment!['busNumber']?.toString().isNotEmpty ?? false)) ...[
+                                const SizedBox(height: 12),
+                                SizedBox(
+                                  height: 48,
+                                  child: OutlinedButton.icon(
+                                    onPressed: () {
+                                      Navigator.of(context).pushReplacement(
+                                        MaterialPageRoute(
+                                          builder: (_) => DriverTransmitterScreen(
+                                            driverProfile: _savedDriverProfile!,
+                                            busAssignment: _savedBusAssignment!,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(Icons.directions_bus_rounded, color: Colors.greenAccent, size: 20),
+                                    label: Text(
+                                      'RESUME ${_savedBusAssignment!['busNumber']}',
+                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      side: BorderSide(color: Colors.greenAccent.withValues(alpha: 0.65), width: 1.5),
+                                      backgroundColor: Colors.black.withValues(alpha: 0.25),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ],
                           const SizedBox(height: 10),
                         ],

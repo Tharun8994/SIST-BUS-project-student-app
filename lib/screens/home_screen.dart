@@ -43,6 +43,10 @@ class _HomeScreenState extends State<HomeScreen> {
   final ValueNotifier<BusGpsData?> _busLocationNotifier = ValueNotifier(null);
   StreamSubscription<BusGpsData>? _busGpsSubscription;
 
+  // 📱 Live Driver BYOD Buses (Cloud Firestore)
+  final ValueNotifier<List<Map<String, dynamic>>> _liveBusesNotifier = ValueNotifier([]);
+  StreamSubscription<QuerySnapshot>? _liveBusesSubscription;
+
   // 🔔 Live Admin Notifications
   StreamSubscription<QuerySnapshot>? _notificationsSubscription;
   int _lastSeenNotificationMs = 0;
@@ -57,6 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadUserData();
     _initLocationStream();
     _initBusGpsTracker();
+    _initLiveByodBusesListener();
     _initNotificationListener();
 
     // Live listener: instantly detects if user turns location ON or OFF while using the app
@@ -77,6 +82,129 @@ class _HomeScreenState extends State<HomeScreen> {
     _busGpsSubscription = _gpsTracker.locationStream.listen((data) {
       _busLocationNotifier.value = data;
     });
+  }
+
+  // 📱 Listen to live Driver BYOD buses from Cloud Firestore
+  void _initLiveByodBusesListener() {
+    _liveBusesSubscription = FirebaseFirestore.instance
+        .collection('live_buses')
+        .where('isLive', isEqualTo: true)
+        .snapshots()
+        .listen((snapshot) {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final active = <Map<String, dynamic>>[];
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        final lastPingMs = (data['lastPingMs'] as num?)?.toInt() ?? 0;
+        if (nowMs - lastPingMs <= 60000) {
+          active.add({'id': doc.id, ...data});
+        }
+      }
+      _liveBusesNotifier.value = active;
+    }, onError: (e) {
+      debugPrint('Live BYOD buses listener error: $e');
+    });
+  }
+
+  void _showByodBusDetails(BuildContext context, Map<String, dynamic> bus) {
+    final busNumber = bus['busNumber']?.toString() ?? 'Bus';
+    final routeTitle = bus['routeTitle']?.toString() ?? '';
+    final vehicleNumber = bus['vehicleNumber']?.toString() ?? '';
+    final timing = bus['timing']?.toString() ?? '';
+    final driverName = bus['driverName']?.toString() ?? 'Driver';
+    final driverPhone = bus['driverPhone']?.toString() ?? '';
+    final driverAge = bus['driverAge']?.toString() ?? '';
+    final speed = (bus['speed'] as num?)?.toDouble() ?? 0.0;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF34C759).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '🚌 $busNumber · LIVE',
+                    style: const TextStyle(color: Color(0xFF248A3D), fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                ),
+                const Spacer(),
+                Text('${speed.toStringAsFixed(0)} km/h',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+              ],
+            ),
+            if (routeTitle.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(routeTitle, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            ],
+            if (vehicleNumber.isNotEmpty || timing.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                [if (vehicleNumber.isNotEmpty) vehicleNumber, if (timing.isNotEmpty) timing].join(' · '),
+                style: const TextStyle(fontSize: 13, color: Colors.black54),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF2F2F7),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: Colors.black,
+                    child: Text(
+                      driverName.isNotEmpty ? driverName[0].toUpperCase() : 'D',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Driver: $driverName',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Phone: $driverPhone${driverAge.isNotEmpty ? ' · Age $driverAge' : ''}',
+                          style: const TextStyle(fontSize: 12.5, color: Colors.black54),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   // 🔔 Live listener for Route PDFs, Safety Measures & Admin Alerts
@@ -180,8 +308,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _locationServiceStream.cancel();
     _positionStream?.cancel();
     _busGpsSubscription?.cancel();
+    _liveBusesSubscription?.cancel();
     _notificationsSubscription?.cancel();
     _gpsTracker.dispose();
+    _liveBusesNotifier.dispose();
     super.dispose();
   }
 
@@ -727,6 +857,60 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                   },
                 ),
+
+                // 📱 LIVE DRIVER BYOD BUSES from Firestore
+                ValueListenableBuilder<List<Map<String, dynamic>>>(
+                  valueListenable: _liveBusesNotifier,
+                  builder: (context, byodBuses, child) {
+                    if (byodBuses.isEmpty) return const SizedBox.shrink();
+                    return MarkerLayer(
+                      markers: byodBuses
+                          .where((b) => b['lat'] is num && b['lng'] is num)
+                          .map((b) {
+                        final point = LatLng((b['lat'] as num).toDouble(), (b['lng'] as num).toDouble());
+                        final busNo = b['busNumber']?.toString() ?? 'BUS';
+                        return Marker(
+                          point: point,
+                          width: 120,
+                          height: 132,
+                          child: GestureDetector(
+                            onTap: () => _showByodBusDetails(context, b),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black,
+                                    borderRadius: BorderRadius.circular(10),
+                                    boxShadow: [
+                                      BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 6),
+                                    ],
+                                  ),
+                                  child: Text(
+                                    busNo,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(
+                                  width: 100,
+                                  height: 100,
+                                  child: GlowingBusMarker(isStale: false),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
               ],
             ),
           ),
@@ -774,32 +958,40 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(width: 48),
 
                 // Dynamic Island
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.black,
-                    borderRadius: BorderRadius.circular(30),
-                    boxShadow: [
-                      BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 15, spreadRadius: 2),
-                    ]
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 18),
-                      const SizedBox(width: 8),
-                      const Text('BUS 42', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1.0)),
-                      const SizedBox(width: 12),
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: Colors.greenAccent,
-                          shape: BoxShape.circle,
-                        ),
-                      )
-                    ],
-                  ),
+                ValueListenableBuilder<List<Map<String, dynamic>>>(
+                  valueListenable: _liveBusesNotifier,
+                  builder: (context, byodBuses, _) {
+                    final label = byodBuses.isNotEmpty
+                        ? (byodBuses.first['busNumber']?.toString() ?? 'LIVE BUS')
+                        : 'BUS 42';
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.black,
+                        borderRadius: BorderRadius.circular(30),
+                        boxShadow: [
+                          BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 15, spreadRadius: 2),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 18),
+                          const SizedBox(width: 8),
+                          Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1.0)),
+                          const SizedBox(width: 12),
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: Colors.greenAccent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
 
                 // Profile Avatar
@@ -832,26 +1024,33 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
 
-        // 3. Floating Overlay: Count near Buses
+        // 3. Floating Overlay: Live Buses Count
         Positioned(
           left: 16,
           top: 140,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.grey.shade300, width: 1),
-              boxShadow: [
-                BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, spreadRadius: 1)
-              ]
-            ),
-            child: const Column(
-              children: [
-                Text('3', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black)),
-                Text('Nearby', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black54)),
-              ],
-            ),
+          child: ValueListenableBuilder<List<Map<String, dynamic>>>(
+            valueListenable: _liveBusesNotifier,
+            builder: (context, byodBuses, _) {
+              final espActive = _busLocationNotifier.value != null && !_gpsTracker.isStaleNotifier.value ? 1 : 0;
+              final totalLive = byodBuses.length + espActive;
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.grey.shade300, width: 1),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, spreadRadius: 1),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    Text('$totalLive', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black)),
+                    const Text('Live', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black54)),
+                  ],
+                ),
+              );
+            },
           ),
         ),
 

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import 'package:firebase_auth/firebase_auth.dart'; // Added for auto-login
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
-import 'login_screen.dart';
+import 'dart:convert';
+import 'driver_transmitter_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -20,14 +22,39 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     _controller = AnimationController(vsync: this);
     
     // Hard cutoff at exactly 3.5 seconds to make it lightning fast
-    Future.delayed(const Duration(milliseconds: 3500), () {
-      if (mounted) {
-        // Auto-Login Check!
-        if (FirebaseAuth.instance.currentUser != null) {
-          Navigator.of(context).pushReplacementNamed('/home');
-        } else {
-          Navigator.of(context).pushReplacementNamed('/login');
-        }
+    Future.delayed(const Duration(milliseconds: 3500), () async {
+      if (!mounted) return;
+      final prefs = await SharedPreferences.getInstance();
+      final isDriverActive = prefs.getBool('driver_session_active') ?? false;
+      final rawDriver = prefs.getString('driver_profile');
+      final rawBus = prefs.getString('driver_bus_assignment');
+
+      if (isDriverActive && rawDriver != null && rawBus != null) {
+        try {
+          final driverProfile = jsonDecode(rawDriver);
+          final busAssignment = jsonDecode(rawBus);
+          if (driverProfile is Map<String, dynamic> &&
+              busAssignment is Map<String, dynamic> &&
+              mounted) {
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(
+                builder: (_) => DriverTransmitterScreen(
+                  driverProfile: driverProfile,
+                  busAssignment: busAssignment,
+                ),
+              ),
+            );
+            return;
+          }
+        } catch (_) {}
+      }
+
+      if (!mounted) return;
+      // Auto-Login Check!
+      if (FirebaseAuth.instance.currentUser != null) {
+        Navigator.of(context).pushReplacementNamed('/home');
+      } else {
+        Navigator.of(context).pushReplacementNamed('/login');
       }
     });
   }
