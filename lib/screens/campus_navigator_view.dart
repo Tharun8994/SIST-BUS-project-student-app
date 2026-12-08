@@ -420,7 +420,7 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
         if (_searchQuery.isNotEmpty && !b.matchesQuery(_searchQuery)) {
           continue;
         }
-        if (b.name.startsWith('Campus Building ') && zoom < 18.2 && !hasFilter) {
+        if (b.name.startsWith('Campus Building ') && zoom < 17.2 && !hasFilter) {
           continue;
         }
         if (paddedViewport != null &&
@@ -435,8 +435,8 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
       (a, b) => _priorityForBlock(b).compareTo(_priorityForBlock(a)),
     );
 
-    final maxVisibleOnScreen = hasFilter ? 24 : (zoom >= 17.5 ? 20 : 14);
-    final minSpacingMeters = hasFilter ? 0.0 : (zoom < 17.3 ? 22.0 : 10.0);
+    final maxVisibleOnScreen = hasFilter ? 45 : (zoom >= 17.2 ? 42 : 26);
+    final minSpacingMeters = hasFilter ? 0.0 : (zoom < 17.1 ? 14.0 : 0.0);
 
     final placed = <CampusBlock>[];
     for (final block in candidates) {
@@ -704,73 +704,60 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
 
                                 return Marker(
                                   point: LatLng(block.lat, block.lng),
-                                  width: 148,
-                                  height: 30,
+                                  width: 118,
+                                  height: 52,
                                   alignment: Alignment.center,
                                   child: GestureDetector(
                                     onTap: () => _selectBlock(block),
-                                    child: Center(
-                                      child: Container(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          3,
-                                          3,
-                                          8,
-                                          3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: isSelected
-                                              ? const Color(0xFF0F172A)
-                                              : (isSatellite
-                                                  ? const Color(0xFF0F172A)
-                                                      .withValues(alpha: 0.92)
-                                                  : Colors.white
-                                                      .withValues(alpha: 0.96)),
-                                          borderRadius:
-                                              BorderRadius.circular(16),
-                                          border: Border.all(
-                                            color: isSelected
-                                                ? Colors.white
-                                                : badgeColor
-                                                    .withValues(alpha: 0.55),
-                                            width: isSelected ? 1.5 : 1.0,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: isSelected ? 32 : 26,
+                                          height: isSelected ? 32 : 26,
+                                          decoration: BoxDecoration(
+                                            color: badgeColor,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: Colors.white,
+                                              width: isSelected ? 2.4 : 1.8,
+                                            ),
+                                          ),
+                                          child: Icon(
+                                            placeStyle.icon,
+                                            size: isSelected ? 17 : 14,
+                                            color: Colors.white,
                                           ),
                                         ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Container(
-                                              width: 20,
-                                              height: 20,
-                                              decoration: BoxDecoration(
-                                                color: badgeColor,
-                                                shape: BoxShape.circle,
-                                              ),
-                                              child: Icon(
-                                                placeStyle.icon,
-                                                size: 12,
-                                                color: Colors.white,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 5),
-                                            Flexible(
-                                              child: Text(
-                                                block.name,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize:
-                                                      isSelected ? 11.0 : 10.5,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: (isSelected ||
-                                                          isSatellite)
-                                                      ? Colors.white
-                                                      : const Color(0xFF0F172A),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          block.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: isSelected ? 11.0 : 10.0,
+                                            height: 1.05,
+                                            fontWeight: FontWeight.w800,
+                                            color: isSatellite
+                                                ? Colors.white
+                                                : const Color(0xFF0F172A),
+                                            shadows: isSatellite
+                                                ? const [
+                                                    Shadow(
+                                                      color: Colors.black,
+                                                      blurRadius: 3,
+                                                    ),
+                                                  ]
+                                                : const [
+                                                    Shadow(
+                                                      color: Colors.white,
+                                                      blurRadius: 3,
+                                                    ),
+                                                  ],
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ),
                                   ),
                                 );
