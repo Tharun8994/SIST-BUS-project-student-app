@@ -32,16 +32,28 @@ class CampusMapService {
   /// Max distance from a campus walkway node before falling back to direct line.
   static const double _maxWalkwaySnapMeters = 650.0;
 
+  static const CampusLatLng campusSouthWest = CampusLatLng(12.86945, 80.21465);
+  static const CampusLatLng campusNorthEast = CampusLatLng(12.87756, 80.22645);
+
   String _rawCampusGeoJson = '';
   final List<CampusBlock> _baselineBlocks = [];
   final List<CampusBlock> _overrideBlocks = [];
   final Map<String, CampusLatLng> _graphNodes = {};
   final Map<String, List<_GraphEdge>> _graphEdges = {};
+  final List<CampusLatLng> _campusBoundary = [];
+  final List<List<CampusLatLng>> _greenPolygons = [];
+  final List<List<CampusLatLng>> _roadPolylines = [];
+  final List<Map<String, dynamic>> _buildingFootprints = [];
 
   bool _isLoaded = false;
 
   bool get isLoaded => _isLoaded;
   int get graphNodeCount => _graphNodes.length;
+  List<CampusLatLng> get campusBoundary => List.unmodifiable(_campusBoundary);
+  List<List<CampusLatLng>> get greenPolygons => List.unmodifiable(_greenPolygons);
+  List<List<CampusLatLng>> get roadPolylines => List.unmodifiable(_roadPolylines);
+  List<Map<String, dynamic>> get buildingFootprints =>
+      List.unmodifiable(_buildingFootprints);
 
   /// Combined baseline blocks + cached/cloud Admin overrides, sorted by name.
   List<CampusBlock> get blocks {
@@ -92,6 +104,43 @@ class CampusMapService {
     _baselineBlocks.clear();
     _graphNodes.clear();
     _graphEdges.clear();
+    _campusBoundary.clear();
+    _greenPolygons.clear();
+    _roadPolylines.clear();
+    _buildingFootprints.clear();
+
+    if (geoJsonStr.isNotEmpty) {
+      final geo = jsonDecode(geoJsonStr) as Map<String, dynamic>;
+      final features = geo['features'] as List<dynamic>? ?? const [];
+      for (final rawFeature in features) {
+        if (rawFeature is! Map<String, dynamic>) continue;
+        final props = rawFeature['properties'] as Map<String, dynamic>? ?? const {};
+        final geom = rawFeature['geometry'] as Map<String, dynamic>? ?? const {};
+        final kind = props['kind']?.toString();
+        final type = geom['type']?.toString();
+        final coords = geom['coordinates'] as List<dynamic>?;
+        if (coords == null) continue;
+
+        if (kind == 'campus_boundary' && type == 'Polygon' && coords.isNotEmpty) {
+          _campusBoundary.addAll(_parseRing(coords.first as List<dynamic>));
+        } else if (kind == 'green' && type == 'Polygon' && coords.isNotEmpty) {
+          final ring = _parseRing(coords.first as List<dynamic>);
+          if (ring.length >= 3) _greenPolygons.add(ring);
+        } else if (kind == 'road' && type == 'LineString') {
+          final line = _parseRing(coords);
+          if (line.length >= 2) _roadPolylines.add(line);
+        } else if (kind == 'building' && type == 'Polygon' && coords.isNotEmpty) {
+          final ring = _parseRing(coords.first as List<dynamic>);
+          if (ring.length >= 3) {
+            _buildingFootprints.add({
+              'id': props['id']?.toString() ?? '',
+              'color': props['color']?.toString() ?? '#2563EB',
+              'points': ring,
+            });
+          }
+        }
+      }
+    }
 
     final parsed = jsonDecode(pathsJsonStr) as Map<String, dynamic>;
     final pois = (parsed['pois'] as List<dynamic>? ?? const []);
@@ -308,6 +357,18 @@ class CampusMapService {
     });
 
     return filtered;
+  }
+
+  static List<CampusLatLng> _parseRing(List<dynamic> coords) {
+    final points = <CampusLatLng>[];
+    for (final pt in coords) {
+      if (pt is List && pt.length >= 2) {
+        final lng = (pt[0] as num).toDouble();
+        final lat = (pt[1] as num).toDouble();
+        points.add(CampusLatLng(lat, lng));
+      }
+    }
+    return points;
   }
 
   /// Finds nearest block within [maxDistanceMeters] of tapped map coordinates.

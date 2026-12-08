@@ -26,6 +26,9 @@ void main() {
     final mergedGeoJson = service.buildCampusGeoJsonMap();
     final features = mergedGeoJson['features'] as List<dynamic>;
     expect(features, isNotEmpty);
+    expect(service.campusBoundary, isNotEmpty);
+    expect(service.buildingFootprints.length, greaterThanOrEqualTo(50));
+    expect(service.roadPolylines.length, greaterThanOrEqualTo(50));
   });
 
   test('searches campus blocks by department, code, and block number offline', () {
