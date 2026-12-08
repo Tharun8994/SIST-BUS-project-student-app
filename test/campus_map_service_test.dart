@@ -20,8 +20,17 @@ void main() {
 
   test('loads bundled offline Sathyabama campus blocks and walkway graph', () {
     expect(service.isLoaded, isTrue);
-    expect(service.blocks.length, greaterThanOrEqualTo(50));
+    expect(service.blocks.length, greaterThanOrEqualTo(90));
     expect(service.graphNodeCount, greaterThanOrEqualTo(200));
+
+    expect(
+      service.searchBlocks(query: 'Campus Walk').any((b) => b.name == 'Campus Walk'),
+      isTrue,
+    );
+    expect(
+      service.searchBlocks(query: 'Building 23').any((b) => b.name == 'Building 23'),
+      isTrue,
+    );
 
     final mergedGeoJson = service.buildCampusGeoJsonMap();
     final features = mergedGeoJson['features'] as List<dynamic>;
