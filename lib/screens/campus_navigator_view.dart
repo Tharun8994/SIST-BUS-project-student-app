@@ -359,9 +359,9 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
     final all = _service.blocks;
     final hasFilter = _selectedCategory != 'All' || _searchQuery.isNotEmpty;
 
-    // From top overview (`zoom < 16.5`), show NO crowded names: only selected
-    // block / route target unless user explicitly picked a filter.
-    if (zoom < 16.5 && !hasFilter) {
+    // From top overview (`zoom < 16.4`), keep overview clean (only tiny
+    // landmark dots / selected block — zero text clutter).
+    if (zoom < 16.4 && !hasFilter) {
       return all.where((b) {
         if (b.id == _selectedBlock?.id ||
             b.id == _activeRoute?.destination.id ||
@@ -384,10 +384,10 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
       if (_searchQuery.isNotEmpty && !b.matchesQuery(_searchQuery)) {
         return false;
       }
-      if (b.name.startsWith('Campus Building ') && zoom < 18.3 && !hasFilter) {
+      if (b.name.startsWith('Campus Building ') && zoom < 18.0 && !hasFilter) {
         return false;
       }
-      if (zoom < 17.2 && !hasFilter && _priorityForBlock(b) < 55) {
+      if (zoom < 16.9 && !hasFilter && _priorityForBlock(b) < 55) {
         return false;
       }
       return true;
@@ -398,14 +398,10 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
       (a, b) => _priorityForBlock(b).compareTo(_priorityForBlock(a)),
     );
 
-    // Distance threshold in meters guarantees zero overlap at every zoom level.
+    // Gentle meter spacing keeps tags readable without hiding zoomed campus blocks.
     final minSpacingMeters = hasFilter
-        ? 25.0
-        : (zoom < 17.0
-            ? 145.0
-            : (zoom < 17.6
-                ? 85.0
-                : (zoom < 18.3 ? 48.0 : 22.0)));
+        ? 12.0
+        : (zoom < 17.0 ? 38.0 : (zoom < 17.6 ? 20.0 : 10.0));
 
     final placed = <CampusBlock>[];
     for (final block in candidates) {
@@ -493,9 +489,15 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
                   pinchMoveThreshold: 0.3,
                 ),
                 onPositionChanged: (camera, _) {
+                  final prevZoom = _currentZoom;
                   _currentZoom = camera.zoom;
-                  // Re-evaluate label decluttering only across meaningful zoom steps
-                  if ((camera.zoom - _lastBucketZoom).abs() >= 0.35) {
+                  final crossedOverview =
+                      (prevZoom < 16.4) != (camera.zoom < 16.4);
+                  final crossedDetail =
+                      (prevZoom < 17.2) != (camera.zoom < 17.2);
+                  if (crossedOverview ||
+                      crossedDetail ||
+                      (camera.zoom - _lastBucketZoom).abs() >= 0.2) {
                     _lastBucketZoom = camera.zoom;
                     _bumpOverlay();
                   }
@@ -541,75 +543,39 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
                   valueListenable: _overlayRevision,
                   builder: (context, _, _) {
                     final zoom = _currentZoom;
-                    final showLabels = zoom >= 16.5 ||
+                    final showLabels = zoom >= 16.4 ||
                         _selectedCategory != 'All' ||
                         _searchQuery.isNotEmpty;
                     final visibleBlocks = _declutteredBlocksForZoom(zoom);
 
                     return Stack(
                       children: [
-                        if (_cachedBoundaryLatLngs.isNotEmpty) ...[
-                          PolygonLayer(
-                            polygons: [
-                              Polygon(
-                                points: _cachedBoundaryLatLngs,
-                                color: (isSatellite
-                                        ? const Color(0xFF4ADE80)
-                                        : const Color(0xFF34A853))
-                                    .withValues(alpha: isSatellite ? 0.05 : 0.04),
-                              ),
-                            ],
-                          ),
+                        if (_cachedBoundaryLatLngs.isNotEmpty)
                           PolylineLayer(
                             polylines: [
-                              // Outer wide Google-style luminous green ambient bloom
+                              // Subtle soft ambient outer rim (Blue on Default, Cyan on Satellite)
                               Polyline(
                                 points: _cachedBoundaryLatLngs,
                                 color: (isSatellite
-                                        ? const Color(0xFF4ADE80)
-                                        : const Color(0xFF34A853))
-                                    .withValues(alpha: isSatellite ? 0.14 : 0.11),
-                                strokeWidth: 16.0,
+                                        ? const Color(0xFF38BDF8)
+                                        : const Color(0xFF1A73E8))
+                                    .withValues(alpha: isSatellite ? 0.16 : 0.10),
+                                strokeWidth: 5.0,
                               ),
-                              // Mid soft glow halo
+                              // Crisp dashed Google-style campus boundary hairline
                               Polyline(
                                 points: _cachedBoundaryLatLngs,
                                 color: (isSatellite
-                                        ? const Color(0xFF4ADE80)
-                                        : const Color(0xFF34A853))
-                                    .withValues(alpha: isSatellite ? 0.24 : 0.20),
-                                strokeWidth: 9.0,
-                              ),
-                              // Inner bright glow rim
-                              Polyline(
-                                points: _cachedBoundaryLatLngs,
-                                color: (isSatellite
-                                        ? const Color(0xFF86EFAC)
-                                        : const Color(0xFF22C55E))
-                                    .withValues(alpha: isSatellite ? 0.44 : 0.36),
-                                strokeWidth: 4.5,
-                              ),
-                              // Crisp glowing green-emerald core line
-                              Polyline(
-                                points: _cachedBoundaryLatLngs,
-                                gradientColors: isSatellite
-                                    ? const [
-                                        Color(0xFF4ADE80),
-                                        Color(0xFF2DD4BF),
-                                        Color(0xFF86EFAC),
-                                        Color(0xFF4ADE80),
-                                      ]
-                                    : const [
-                                        Color(0xFF34A853),
-                                        Color(0xFF10B981),
-                                        Color(0xFF4ADE80),
-                                        Color(0xFF34A853),
-                                      ],
-                                strokeWidth: 2.2,
+                                        ? const Color(0xFF38BDF8)
+                                        : const Color(0xFF1A73E8))
+                                    .withValues(alpha: isSatellite ? 0.90 : 0.72),
+                                strokeWidth: 2.0,
+                                pattern: StrokePattern.dashed(
+                                  segments: const [9.0, 6.0],
+                                ),
                               ),
                             ],
                           ),
-                        ],
 
                         if (_activeRoute != null &&
                             _activeRoute!.polylinePoints.length >= 2)
