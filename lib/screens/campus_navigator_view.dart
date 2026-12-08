@@ -548,20 +548,68 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
 
                     return Stack(
                       children: [
-                        if (_cachedBoundaryLatLngs.isNotEmpty)
-                          PolylineLayer(
-                            polylines: [
-                              Polyline(
+                        if (_cachedBoundaryLatLngs.isNotEmpty) ...[
+                          PolygonLayer(
+                            polygons: [
+                              Polygon(
                                 points: _cachedBoundaryLatLngs,
-                                color: isSatellite
-                                    ? const Color(0xFF38BDF8)
-                                        .withValues(alpha: 0.78)
-                                    : const Color(0xFF15803D)
-                                        .withValues(alpha: 0.48),
-                                strokeWidth: isSatellite ? 2.4 : 2.0,
+                                color: (isSatellite
+                                        ? const Color(0xFF4ADE80)
+                                        : const Color(0xFF34A853))
+                                    .withValues(alpha: isSatellite ? 0.05 : 0.04),
                               ),
                             ],
                           ),
+                          PolylineLayer(
+                            polylines: [
+                              // Outer wide Google-style luminous green ambient bloom
+                              Polyline(
+                                points: _cachedBoundaryLatLngs,
+                                color: (isSatellite
+                                        ? const Color(0xFF4ADE80)
+                                        : const Color(0xFF34A853))
+                                    .withValues(alpha: isSatellite ? 0.14 : 0.11),
+                                strokeWidth: 16.0,
+                              ),
+                              // Mid soft glow halo
+                              Polyline(
+                                points: _cachedBoundaryLatLngs,
+                                color: (isSatellite
+                                        ? const Color(0xFF4ADE80)
+                                        : const Color(0xFF34A853))
+                                    .withValues(alpha: isSatellite ? 0.24 : 0.20),
+                                strokeWidth: 9.0,
+                              ),
+                              // Inner bright glow rim
+                              Polyline(
+                                points: _cachedBoundaryLatLngs,
+                                color: (isSatellite
+                                        ? const Color(0xFF86EFAC)
+                                        : const Color(0xFF22C55E))
+                                    .withValues(alpha: isSatellite ? 0.44 : 0.36),
+                                strokeWidth: 4.5,
+                              ),
+                              // Crisp glowing green-emerald core line
+                              Polyline(
+                                points: _cachedBoundaryLatLngs,
+                                gradientColors: isSatellite
+                                    ? const [
+                                        Color(0xFF4ADE80),
+                                        Color(0xFF2DD4BF),
+                                        Color(0xFF86EFAC),
+                                        Color(0xFF4ADE80),
+                                      ]
+                                    : const [
+                                        Color(0xFF34A853),
+                                        Color(0xFF10B981),
+                                        Color(0xFF4ADE80),
+                                        Color(0xFF34A853),
+                                      ],
+                                strokeWidth: 2.2,
+                              ),
+                            ],
+                          ),
+                        ],
 
                         if (_activeRoute != null &&
                             _activeRoute!.polylinePoints.length >= 2)
