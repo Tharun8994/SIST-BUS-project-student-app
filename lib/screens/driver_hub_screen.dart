@@ -30,7 +30,13 @@ class _DriverHubScreenState extends State<DriverHubScreen> {
   void initState() {
     super.initState();
     _driverProfile = Map<String, dynamic>.from(widget.driverProfile);
+    _markDriverMode();
     _loadHistory();
+  }
+
+  Future<void> _markDriverMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('last_active_mode', 'driver');
   }
 
   Future<void> _loadHistory() async {
@@ -197,7 +203,10 @@ class _DriverHubScreenState extends State<DriverHubScreen> {
     }
   }
 
-  void _backToLogin() {
+  Future<void> _backToLogin() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('last_active_mode', 'login');
+    if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen(initialDriverMode: true)),
       (route) => false,

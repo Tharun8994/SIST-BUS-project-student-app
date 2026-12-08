@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'driver_transmitter_screen.dart';
+import 'driver_hub_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -26,6 +27,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
       if (!mounted) return;
       final prefs = await SharedPreferences.getInstance();
       final isDriverActive = prefs.getBool('driver_session_active') ?? false;
+      final lastMode = prefs.getString('last_active_mode') ?? '';
       final rawDriver = prefs.getString('driver_profile');
       final rawBus = prefs.getString('driver_bus_assignment');
 
@@ -42,6 +44,20 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                   driverProfile: driverProfile,
                   busAssignment: busAssignment,
                 ),
+              ),
+            );
+            return;
+          }
+        } catch (_) {}
+      }
+
+      if (lastMode == 'driver' && rawDriver != null) {
+        try {
+          final driverProfile = jsonDecode(rawDriver);
+          if (driverProfile is Map<String, dynamic> && mounted) {
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(
+                builder: (_) => DriverHubScreen(driverProfile: driverProfile),
               ),
             );
             return;

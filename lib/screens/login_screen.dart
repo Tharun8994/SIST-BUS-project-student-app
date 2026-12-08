@@ -60,7 +60,10 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
-  void _openDriverHub(Map<String, dynamic> profile) {
+  Future<void> _openDriverHub(Map<String, dynamic> profile) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('last_active_mode', 'driver');
+    if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => DriverHubScreen(driverProfile: profile),
@@ -195,6 +198,7 @@ class _LoginScreenState extends State<LoginScreen> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('userData', jsonEncode(data));
         await prefs.setString('role', data['role']?.toString() ?? 'student');
+        await prefs.setString('last_active_mode', 'student');
       }
 
       if (!mounted) return;
