@@ -13,7 +13,10 @@ final mapTileCacheManager = CacheManager(
 );
 
 class CachedTileProvider extends TileProvider {
-  CachedTileProvider({super.headers});
+  CachedTileProvider({Map<String, String>? headers})
+      : super(
+          headers: headers != null ? Map<String, String>.from(headers) : null,
+        );
 
   @override
   ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {

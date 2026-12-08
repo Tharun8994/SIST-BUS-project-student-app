@@ -415,8 +415,12 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
             ),
             onPositionChanged: (camera, _) {
               final nextZoom = camera.zoom;
-              if ((nextZoom - _currentZoom).abs() >= 0.2) {
-                setState(() => _currentZoom = nextZoom);
+              if ((nextZoom - _currentZoom).abs() >= 0.25) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && (nextZoom - _currentZoom).abs() >= 0.25) {
+                    setState(() => _currentZoom = nextZoom);
+                  }
+                });
               }
             },
             onTap: (_, point) {
@@ -489,7 +493,7 @@ class _CampusNavigatorViewState extends State<CampusNavigatorView> {
                   'https://mt{s}.google.com/vt/lyrs=$_layerCode&x={x}&y={y}&z={z}',
               subdomains: const ['0', '1', '2', '3'],
               tileProvider: CachedTileProvider(
-                headers: const {
+                headers: {
                   'User-Agent':
                       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
                 },
