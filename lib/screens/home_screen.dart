@@ -12,6 +12,7 @@ import '../widgets/cached_tile_provider.dart';
 import '../widgets/glowing_bus_marker.dart';
 import '../widgets/routes_and_safety_tab.dart';
 import '../widgets/alerts_tab.dart';
+import '../widgets/settings_tab.dart';
 import '../services/gps_tracker_service.dart';
 import 'dart:convert';
 import 'dart:async';
@@ -541,7 +542,11 @@ class _HomeScreenState extends State<HomeScreen> {
             lastSeenMs: _lastSeenNotificationMs,
             onMarkAllRead: _markAllNotificationsRead,
           ), // Tab 2: Live Notifications
-          const Center(child: Text('Settings Tab', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))), // Tab 3
+          SettingsTab(
+            userData: _userData,
+            onSyncProfile: _syncFromFirebase,
+            onMarkNotificationsRead: _markAllNotificationsRead,
+          ), // Tab 3: Lost & Found, Incident Reports, Account & Device Settings
         ],
       ),
       bottomNavigationBar: SafeArea(

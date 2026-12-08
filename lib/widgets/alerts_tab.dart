@@ -104,9 +104,11 @@ class AlertsTab extends StatelessWidget {
 
                       final icon = type == 'bus_route'
                           ? Icons.directions_bus_rounded
-                          : type == 'route_pdf'
-                              ? Icons.picture_as_pdf_rounded
-                              : (type == 'safety_measure' ? Icons.shield_rounded : Icons.campaign_rounded);
+                          : type == 'lost_found'
+                              ? Icons.inventory_2_rounded
+                              : type == 'route_pdf'
+                                  ? Icons.picture_as_pdf_rounded
+                                  : (type == 'safety_measure' ? Icons.shield_rounded : Icons.campaign_rounded);
                       final accent = priority == 'Urgent'
                           ? Colors.redAccent
                           : (priority == 'Important' ? Colors.orange : Colors.blueAccent);
@@ -330,9 +332,11 @@ class AlertsTab extends StatelessWidget {
                       }
 
                       final fullText = docData['instructions']?.toString() ??
+                          docData['note']?.toString() ??
                           docData['description']?.toString() ??
                           notif['body']?.toString() ??
                           '';
+                      final uploaderName = docData['uploaderName']?.toString() ?? '';
                       final imageUrl = docData['imageUrl']?.toString() ?? '';
                       final imageBase64 = docData['imageBase64']?.toString() ?? '';
                       final pdfUrl = docData['pdfUrl']?.toString() ?? '';
@@ -342,6 +346,13 @@ class AlertsTab extends StatelessWidget {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (uploaderName.isNotEmpty) ...[
+                            Text(
+                              'Posted by $uploaderName${docData['uploaderRegNo'] != null && docData['uploaderRegNo'].toString().isNotEmpty ? ' · ${docData['uploaderRegNo']}' : ''}',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.blueAccent),
+                            ),
+                            const SizedBox(height: 6),
+                          ],
                           if (fullText.isNotEmpty)
                             Text(
                               fullText,

@@ -90,7 +90,7 @@ rules_version = '2';
 // Fields:
 //   - title: string (required, length 1..160)
 //   - body: string (required, length 1..1000)
-//   - type: string (required, in ['bus_route', 'route_pdf', 'safety_measure', 'general'])
+//   - type: string (required, in ['bus_route', 'route_pdf', 'safety_measure', 'lost_found', 'incident_reply', 'general'])
 //   - priority: string (required, in ['Normal', 'Important', 'Urgent'])
 //   - refCollection: string (optional, length 0..50)
 //   - refId: string (optional, length 0..150)
@@ -98,6 +98,50 @@ rules_version = '2';
 //   - hasPdf: bool (required)
 //   - createdAt: timestamp (required, immutable on update)
 //   - createdBy: string (required, length 1..128, immutable on update)
+//
+// Collection: lost_and_found
+// Document ID: {itemId}
+// Fields:
+//   - title: string (required, length 1..120)
+//   - note: string (required, length 1..2000)
+//   - busNumber: string (optional, length 0..40)
+//   - locationFound: string (optional, length 0..120)
+//   - imageBase64: string (required, length 1..600000)
+//   - status: string (required, in ['Available', 'Claimed'])
+//   - uploaderUid: string (required, length 1..128, immutable on update)
+//   - uploaderName: string (required, length 1..120)
+//   - uploaderRole: string (required, in ['student', 'staff', 'admin'])
+//   - uploaderRegNo: string (optional, length 0..60)
+//   - uploaderDepartment: string (optional, length 0..120)
+//   - uploaderYear: string (optional, length 0..60)
+//   - uploaderContact: string (optional, length 0..80)
+//   - uploaderPhoto: string (optional, length 0..1000)
+//   - claimedByNote: string (optional, length 0..200)
+//   - createdAt: timestamp (required, immutable on update)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: incident_reports
+// Document ID: {reportId}
+// Fields:
+//   - title: string (required, length 1..150)
+//   - type: string (required, in ['Incident', 'Suggestion'])
+//   - category: string (required, in ['Safety Issue', 'Bus Delay / Route', 'Driver / Staff', 'Vehicle Condition', 'Lost / Crowding', 'Suggestion', 'Other'])
+//   - busNumber: string (optional, length 0..40)
+//   - description: string (required, length 1..3000)
+//   - imageBase64: string (optional, length 0..600000)
+//   - imagesBase64: list<string> (optional, size 0..3, each item length 0..600000)
+//   - status: string (required, in ['Pending', 'In Review', 'Resolved', 'Closed'])
+//   - reporterUid: string (required, length 1..128, immutable on update)
+//   - reporterName: string (required, length 1..120)
+//   - reporterRole: string (required, in ['student', 'staff'])
+//   - reporterRegNo: string (optional, length 0..60)
+//   - reporterDepartment: string (optional, length 0..120)
+//   - reporterPhoto: string (optional, length 0..1000)
+//   - adminReply: string (optional, length 0..2000)
+//   - repliedBy: string (optional, length 0..128)
+//   - repliedAt: timestamp (optional)
+//   - createdAt: timestamp (required, immutable on update)
+//   - updatedAt: timestamp (optional)
 //
 // ===============================================================
 
@@ -175,6 +219,21 @@ service cloud.firestore {
     // Ensure specified immutable fields are not modified on update
     function areImmutableFieldsUnchanged(fields) {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate a single base64 image string within list bounds
+    function isValidImageBase64Element(item) {
+      return item is string && item.size() <= 600000;
+    }
+
+    // Validate optional list of up to 3 base64 image strings
+    function isValidOptionalImagesBase64List(field) {
+      return !(field in request.resource.data) ||
+             (request.resource.data[field] is list &&
+              request.resource.data[field].size() <= 3 &&
+              (request.resource.data[field].size() < 1 || isValidImageBase64Element(request.resource.data[field][0])) &&
+              (request.resource.data[field].size() < 2 || isValidImageBase64Element(request.resource.data[field][1])) &&
+              (request.resource.data[field].size() < 3 || isValidImageBase64Element(request.resource.data[field][2])));
     }
 
     // ===============================================================
@@ -291,7 +350,7 @@ service cloud.firestore {
              validStringLength('title', 1, 160) &&
              validStringLength('body', 1, 1000) &&
              data.type is string &&
-             data.type in ['bus_route', 'route_pdf', 'safety_measure', 'general'] &&
+             data.type in ['bus_route', 'route_pdf', 'safety_measure', 'lost_found', 'incident_reply', 'general'] &&
              data.priority is string &&
              data.priority in ['Normal', 'Important', 'Urgent'] &&
              isValidOptionalString('refCollection', 0, 50) &&
@@ -300,6 +359,78 @@ service cloud.firestore {
              data.hasPdf is bool &&
              data.createdAt is timestamp &&
              validStringLength('createdBy', 1, 128);
+    }
+
+    function isValidLostFoundItem(data) {
+      return hasOnlyAllowedFields([
+               'title', 'note', 'busNumber', 'locationFound', 'imageBase64', 'status',
+               'uploaderUid', 'uploaderName', 'uploaderRole', 'uploaderRegNo',
+               'uploaderDepartment', 'uploaderYear', 'uploaderContact', 'uploaderPhoto',
+               'claimedByNote', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'title', 'note', 'imageBase64', 'status',
+               'uploaderUid', 'uploaderName', 'uploaderRole', 'createdAt'
+             ]) &&
+             validStringLength('title', 1, 120) &&
+             validStringLength('note', 1, 2000) &&
+             isValidOptionalString('busNumber', 0, 40) &&
+             isValidOptionalString('locationFound', 0, 120) &&
+             validStringLength('imageBase64', 1, 600000) &&
+             data.status is string &&
+             data.status in ['Available', 'Claimed'] &&
+             validStringLength('uploaderUid', 1, 128) &&
+             validStringLength('uploaderName', 1, 120) &&
+             data.uploaderRole is string &&
+             data.uploaderRole in ['student', 'staff', 'admin'] &&
+             isValidOptionalString('uploaderRegNo', 0, 60) &&
+             isValidOptionalString('uploaderDepartment', 0, 120) &&
+             isValidOptionalString('uploaderYear', 0, 60) &&
+             isValidOptionalString('uploaderContact', 0, 80) &&
+             isValidOptionalString('uploaderPhoto', 0, 1000) &&
+             isValidOptionalString('claimedByNote', 0, 200) &&
+             data.createdAt is timestamp &&
+             isValidOptionalTimestamp('updatedAt');
+    }
+
+    function isValidIncidentReport(data) {
+      return hasOnlyAllowedFields([
+               'title', 'type', 'category', 'busNumber', 'description',
+               'imageBase64', 'imagesBase64', 'status', 'reporterUid',
+               'reporterName', 'reporterRole', 'reporterRegNo',
+               'reporterDepartment', 'reporterPhoto', 'adminReply',
+               'repliedBy', 'repliedAt', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'title', 'type', 'category', 'description', 'status',
+               'reporterUid', 'reporterName', 'reporterRole', 'createdAt'
+             ]) &&
+             validStringLength('title', 1, 150) &&
+             data.type is string &&
+             data.type in ['Incident', 'Suggestion'] &&
+             data.category is string &&
+             data.category in [
+               'Safety Issue', 'Bus Delay / Route', 'Driver / Staff',
+               'Vehicle Condition', 'Lost / Crowding', 'Suggestion', 'Other'
+             ] &&
+             isValidOptionalString('busNumber', 0, 40) &&
+             validStringLength('description', 1, 3000) &&
+             isValidOptionalString('imageBase64', 0, 600000) &&
+             isValidOptionalImagesBase64List('imagesBase64') &&
+             data.status is string &&
+             data.status in ['Pending', 'In Review', 'Resolved', 'Closed'] &&
+             validStringLength('reporterUid', 1, 128) &&
+             validStringLength('reporterName', 1, 120) &&
+             data.reporterRole is string &&
+             data.reporterRole in ['student', 'staff'] &&
+             isValidOptionalString('reporterRegNo', 0, 60) &&
+             isValidOptionalString('reporterDepartment', 0, 120) &&
+             isValidOptionalString('reporterPhoto', 0, 1000) &&
+             isValidOptionalString('adminReply', 0, 2000) &&
+             isValidOptionalString('repliedBy', 0, 128) &&
+             isValidOptionalTimestamp('repliedAt') &&
+             data.createdAt is timestamp &&
+             isValidOptionalTimestamp('updatedAt');
     }
 
     // ===============================================================
@@ -367,6 +498,26 @@ service cloud.firestore {
       allow create: if isValidUserNotification(request.resource.data);
       allow update: if isValidUserNotification(request.resource.data) &&
                        areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
+      allow delete: if true;
+    }
+
+    match /lost_and_found/{itemId} {
+      allow read: if true;
+      allow create: if isAuthenticated() &&
+                       request.resource.data.uploaderUid == request.auth.uid &&
+                       isValidLostFoundItem(request.resource.data);
+      allow update: if isValidLostFoundItem(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['uploaderUid', 'createdAt']);
+      allow delete: if true;
+    }
+
+    match /incident_reports/{reportId} {
+      allow read: if true;
+      allow create: if isAuthenticated() &&
+                       request.resource.data.reporterUid == request.auth.uid &&
+                       isValidIncidentReport(request.resource.data);
+      allow update: if isValidIncidentReport(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['reporterUid', 'createdAt']);
       allow delete: if true;
     }
 
