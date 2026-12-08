@@ -1,0 +1,40 @@
+{
+  "version": 8,
+  "name": "SISTCAP Campus Satellite",
+  "sources": {
+    "satellite-tiles": {
+      "type": "raster",
+      "tiles": [
+        "https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+        "https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+        "https://mt2.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+        "https://mt3.google.com/vt/lyrs=s&x={x}&y={y}&z={z}"
+      ],
+      "tileSize": 256,
+      "maxzoom": 20
+    }
+  },
+  "light": {
+    "anchor": "viewport",
+    "color": "#ffffff",
+    "intensity": 0.4,
+    "position": [1.3, 210, 35]
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#1E293B"
+      }
+    },
+    {
+      "id": "satellite-layer",
+      "type": "raster",
+      "source": "satellite-tiles",
+      "paint": {
+        "raster-opacity": 1.0
+      }
+    }
+  ]
+}

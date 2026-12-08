@@ -165,6 +165,23 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable on update)
 //   - updatedAt: timestamp (optional)
 //
+// Collection: campus_blocks
+// Document ID: {blockId}
+// Fields:
+//   - name: string (required, length 1..120)
+//   - shortCode: string (required, length 1..16)
+//   - category: string (required, in ['Academic', 'Admin', 'Research', 'Hostel', 'Amenities', 'Sports', 'Transport', 'Event'])
+//   - lat: number (required, -90..90)
+//   - lng: number (required, -180..180)
+//   - height: number (optional, 4..60)
+//   - color: string (optional, length 0..16)
+//   - departments: string (optional, length 0..400)
+//   - description: string (optional, length 0..1000)
+//   - isEvent: bool (optional)
+//   - source: string (optional, in ['baseline', 'admin', 'override'])
+//   - createdAt: timestamp (optional, immutable on update once set)
+//   - updatedAt: timestamp (required)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -562,6 +579,29 @@ service cloud.firestore {
              validStringLength('createdBy', 1, 128);
     }
 
+    function isValidCampusBlock(data) {
+      return hasOnlyAllowedFields([
+               'name', 'shortCode', 'category', 'lat', 'lng', 'height',
+               'color', 'departments', 'description', 'isEvent', 'source',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['name', 'shortCode', 'category', 'lat', 'lng', 'updatedAt']) &&
+             validStringLength('name', 1, 120) &&
+             validStringLength('shortCode', 1, 16) &&
+             data.category is string &&
+             data.category in ['Academic', 'Admin', 'Research', 'Hostel', 'Amenities', 'Sports', 'Transport', 'Event'] &&
+             isValidNumberRange('lat', -90, 90) &&
+             isValidNumberRange('lng', -180, 180) &&
+             (!('height' in data) || (data.height is number && data.height >= 4 && data.height <= 60)) &&
+             isValidOptionalString('color', 0, 16) &&
+             isValidOptionalString('departments', 0, 400) &&
+             isValidOptionalString('description', 0, 1000) &&
+             (!('isEvent' in data) || data.isEvent is bool) &&
+             (!('source' in data) || (data.source is string && data.source in ['baseline', 'admin', 'override'])) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             data.updatedAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -680,6 +720,14 @@ service cloud.firestore {
       allow create: if isValidDriverNotification(request.resource.data);
       allow update: if isValidDriverNotification(request.resource.data) &&
                        areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
+      allow delete: if true;
+    }
+
+    match /campus_blocks/{blockId} {
+      allow read: if true;
+      allow create: if isValidCampusBlock(request.resource.data);
+      allow update: if isValidCampusBlock(request.resource.data) &&
+                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
       allow delete: if true;
     }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../utils/document_viewer.dart';
+import '../screens/campus_navigator_view.dart';
 
 class RoutesAndSafetyTab extends StatefulWidget {
   const RoutesAndSafetyTab({super.key});
@@ -11,7 +12,7 @@ class RoutesAndSafetyTab extends StatefulWidget {
 }
 
 class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
-  int _selectedSection = 0; // 0 = Bus Routes, 1 = Safety Measures
+  int _selectedSection = 0; // 0 = Campus 3D, 1 = Bus Routes, 2 = Safety Measures
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
 
@@ -30,20 +31,25 @@ class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                12,
+                16,
+                _selectedSection == 0 ? 8 : 12,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
                     'Navigator & Safety',
                     style: TextStyle(
-                      fontSize: 26,
+                      fontSize: 24,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.5,
                       color: Colors.black,
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
@@ -53,8 +59,9 @@ class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
                     ),
                     child: Row(
                       children: [
-                        _buildSegment('Bus Routes', Icons.directions_bus_rounded, 0),
-                        _buildSegment('Safety Measures', Icons.shield_rounded, 1),
+                        _buildSegment('Campus 3D', Icons.view_in_ar_rounded, 0),
+                        _buildSegment('Bus Routes', Icons.directions_bus_rounded, 1),
+                        _buildSegment('Safety', Icons.shield_rounded, 2),
                       ],
                     ),
                   ),
@@ -62,7 +69,14 @@ class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
               ),
             ),
             Expanded(
-              child: _selectedSection == 0 ? _buildBusRoutesSection() : _buildSafetyList(),
+              child: IndexedStack(
+                index: _selectedSection,
+                children: [
+                  const CampusNavigatorView(),
+                  _buildBusRoutesSection(),
+                  _buildSafetyList(),
+                ],
+              ),
             ),
           ],
         ),
@@ -77,7 +91,7 @@ class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
         onTap: () => setState(() => _selectedSection = index),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
           decoration: BoxDecoration(
             color: selected ? Colors.black : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
@@ -85,14 +99,18 @@ class _RoutesAndSafetyTabState extends State<RoutesAndSafetyTab> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 16, color: selected ? Colors.white : Colors.black54),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : Colors.black54,
+              Icon(icon, size: 15, color: selected ? Colors.white : Colors.black54),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? Colors.white : Colors.black54,
+                  ),
                 ),
               ),
             ],
