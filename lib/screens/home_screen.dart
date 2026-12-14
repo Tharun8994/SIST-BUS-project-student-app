@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
 import '../widgets/cached_tile_provider.dart';
 import '../widgets/glowing_bus_marker.dart';
+import '../widgets/bus_occupancy_sheet.dart';
 import '../widgets/routes_and_safety_tab.dart';
 import '../widgets/alerts_tab.dart';
 import '../widgets/settings_tab.dart';
@@ -201,6 +202,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 12),
+            BusOccupancyButton(busNumber: busNumber, compact: true),
           ],
         ),
       ),
@@ -617,6 +620,10 @@ class _HomeScreenState extends State<HomeScreen> {
               const Padding(
                 padding: EdgeInsets.all(16.0),
                 child: Text('Testing History', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: BusOccupancyButton(busNumber: 'BUS-01', compact: true),
               ),
               Expanded(
                 child: ValueListenableBuilder<List<Map<String, dynamic>>>(

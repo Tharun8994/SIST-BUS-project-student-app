@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../utils/document_viewer.dart';
 import '../screens/campus_navigator_view.dart';
+import '../widgets/bus_occupancy_sheet.dart';
 
 class RoutesAndSafetyTab extends StatefulWidget {
   const RoutesAndSafetyTab({super.key});
@@ -730,6 +731,11 @@ class _BigRouteDetailScreen extends StatelessWidget {
               ),
 
               const SizedBox(height: 16),
+
+              // Live AI Seat Occupancy & Captured Bus Photo Button
+              BusOccupancyButton(busNumber: busNumber),
+
+              const SizedBox(height: 14),
 
               // Driver Profile Card (Big View)
               Container(

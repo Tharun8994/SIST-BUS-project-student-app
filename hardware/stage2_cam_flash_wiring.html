@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SISTCAP Hardware Workbench</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @keyframes pbPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.92); }
+    }
+    .pb-led-active {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pbPulse 2.2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 min-w-0">
+  <div class="max-w-7xl mx-auto space-y-3">
+    <!-- Clean Stage Status Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-bold tracking-tight">SISTCAP Hardware Assembly — Stage 2 (DOIT 30-Pin ESP32 &rarr; AI-Thinker ESP32-CAM)</h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+          Exact boards matched: <span class="font-mono">DOIT ESP32 DEVKIT V1 (30-Pin USB-C)</span> + <span class="font-mono">AI-Thinker ESP32-CAM (RHYX-M21-45)</span> &middot; Sketch: <span class="font-mono">hardware/esp32_cam_capture/</span>.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full font-semibold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]">
+          7 Connections Active
+        </span>
+        <button id="zoom-out" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] cursor-pointer">−</button>
+        <span id="zoom-readout" class="font-mono w-10 text-center">100%</span>
+        <button id="zoom-in" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] cursor-pointer">+</button>
+      </div>
+    </header>
+
+    <!-- Pure White Studio Workbench -->
+    <section class="bg-white border border-[#e2e8f0] rounded-xl p-2 overflow-x-auto">
+      <svg id="board-svg" viewBox="0 0 1160 720" class="w-full h-auto min-w-[820px] block select-none">
+        <defs>
+          <pattern id="white-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+            <circle cx="12" cy="12" r="1" fill="#cbd5e1"/>
+          </pattern>
+
+          <!-- 165W MAX 20000mAh Gunmetal Space-Grey Prism Power Bank -->
+          <linearGradient id="pb-alu-shell" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#606a7c"/>
+            <stop offset="14%" stop-color="#9aa5b8"/>
+            <stop offset="32%" stop-color="#758093"/>
+            <stop offset="72%" stop-color="#576172"/>
+            <stop offset="94%" stop-color="#414a59"/>
+            <stop offset="100%" stop-color="#323946"/>
+          </linearGradient>
+          <linearGradient id="pb-side-shell" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#4f5868"/>
+            <stop offset="45%" stop-color="#3a414f"/>
+            <stop offset="100%" stop-color="#272c36"/>
+          </linearGradient>
+          <linearGradient id="pb-oled-bar" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#0ea5e9"/>
+            <stop offset="65%" stop-color="#22d3ee"/>
+            <stop offset="100%" stop-color="#10b981"/>
+          </linearGradient>
+          <pattern id="pb-cable-weave" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="6" height="6" fill="#525a68"/>
+            <path d="M 0 3 H 6 M 3 0 V 6" stroke="#788294" stroke-width="1.3"/>
+          </pattern>
+          <linearGradient id="pb-glass-panel" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1e293b"/>
+            <stop offset="45%" stop-color="#090d14"/>
+            <stop offset="100%" stop-color="#020617"/>
+          </linearGradient>
+          <pattern id="pb-brushed" width="144" height="3" patternUnits="userSpaceOnUse">
+            <line x1="0" y1="0" x2="144" y2="0" stroke="rgba(255,255,255,0.045)" stroke-width="1"/>
+            <line x1="0" y1="1.5" x2="144" y2="1.5" stroke="rgba(0,0,0,0.06)" stroke-width="1"/>
+          </pattern>
+          <filter id="pb-led-glow" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="2.8" result="blur"/>
+            <feMerge>
+              <feMergeNode in="blur"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+
+          <!-- Realistic Brushed Champagne-Nickel ESP-32 Shield & Solder Domes -->
+          <linearGradient id="esp-shield" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#d8d4c8"/>
+            <stop offset="32%" stop-color="#e7e4db"/>
+            <stop offset="68%" stop-color="#bdb8aa"/>
+            <stop offset="100%" stop-color="#9e998c"/>
+          </linearGradient>
+          <radialGradient id="solder-dome" cx="38%" cy="35%" r="60%">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="45%" stop-color="#cbd5e1"/>
+            <stop offset="82%" stop-color="#94a3b8"/>
+            <stop offset="100%" stop-color="#475569"/>
+          </radialGradient>
+          <linearGradient id="pcb-gloss-black" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1f2329"/>
+            <stop offset="45%" stop-color="#111317"/>
+            <stop offset="100%" stop-color="#07080a"/>
+          </linearGradient>
+
+          <linearGradient id="metal-shield" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#f8fafc"/>
+            <stop offset="35%" stop-color="#e2e8f0"/>
+            <stop offset="70%" stop-color="#cbd5e1"/>
+            <stop offset="100%" stop-color="#94a3b8"/>
+          </linearGradient>
+          <linearGradient id="pcb-black" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#2b3443"/>
+            <stop offset="50%" stop-color="#1b222d"/>
+            <stop offset="100%" stop-color="#11161f"/>
+          </linearGradient>
+          <linearGradient id="pcb-royal-blue" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#0f5fb8"/>
+            <stop offset="55%" stop-color="#0a4a93"/>
+            <stop offset="100%" stop-color="#062f63"/>
+          </linearGradient>
+          <linearGradient id="gps-patch" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fcfaf4"/>
+            <stop offset="65%" stop-color="#efe8d5"/>
+            <stop offset="100%" stop-color="#ded2b7"/>
+          </linearGradient>
+          <radialGradient id="coin-cell" cx="35%" cy="35%" r="65%">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="48%" stop-color="#d4dce6"/>
+            <stop offset="88%" stop-color="#94a3b8"/>
+            <stop offset="100%" stop-color="#64748b"/>
+          </radialGradient>
+          <radialGradient id="hcsr-rim" cx="40%" cy="34%" r="62%">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="45%" stop-color="#e2e8f0"/>
+            <stop offset="82%" stop-color="#94a3b8"/>
+            <stop offset="100%" stop-color="#475569"/>
+          </radialGradient>
+          <radialGradient id="hcsr-cone" cx="46%" cy="44%" r="54%">
+            <stop offset="0%" stop-color="rgba(226,232,240,0.88)"/>
+            <stop offset="32%" stop-color="rgba(148,163,184,0.45)"/>
+            <stop offset="68%" stop-color="rgba(15,23,42,0.72)"/>
+            <stop offset="100%" stop-color="rgba(2,6,23,0.92)"/>
+          </radialGradient>
+          <pattern id="hcsr-mesh" width="5.5" height="5.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="5.5" height="5.5" fill="#1e293b"/>
+            <path d="M 5.5 0 L 0 0 0 5.5" fill="none" stroke="#64748b" stroke-width="1.2"/>
+          </pattern>
+          <radialGradient id="buzzer-abs" cx="42%" cy="34%" r="68%">
+            <stop offset="0%" stop-color="#4b5563"/>
+            <stop offset="48%" stop-color="#272c35"/>
+            <stop offset="88%" stop-color="#14171c"/>
+            <stop offset="100%" stop-color="#090b0e"/>
+          </radialGradient>
+          <radialGradient id="buzzer-cap" cx="40%" cy="35%" r="62%">
+            <stop offset="0%" stop-color="#525866"/>
+            <stop offset="62%" stop-color="#2e333d"/>
+            <stop offset="100%" stop-color="#1a1d24"/>
+          </radialGradient>
+          <radialGradient id="cam-glass" cx="38%" cy="35%" r="58%">
+            <stop offset="0%" stop-color="#60a5fa"/>
+            <stop offset="28%" stop-color="#312e81"/>
+            <stop offset="65%" stop-color="#0f172a"/>
+            <stop offset="100%" stop-color="#020617"/>
+          </radialGradient>
+          <linearGradient id="gold-pad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fef08a"/>
+            <stop offset="50%" stop-color="#eab308"/>
+            <stop offset="100%" stop-color="#a16207"/>
+          </linearGradient>
+          <filter id="board-shadow" x="-15%" y="-15%" width="135%" height="140%">
+            <feDropShadow dx="4" dy="10" stdDeviation="7" flood-color="#0f172a" flood-opacity="0.22"/>
+          </filter>
+          <filter id="pb-ambient-shadow" x="-20%" y="-20%" width="150%" height="150%">
+            <feDropShadow dx="8" dy="14" stdDeviation="10" flood-color="#0f172a" flood-opacity="0.28"/>
+          </filter>
+          <filter id="wire-shadow" x="-15%" y="-15%" width="135%" height="135%">
+            <feDropShadow dx="2" dy="5" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.24"/>
+          </filter>
+        </defs>
+
+        <rect x="0" y="0" width="1160" height="720" fill="#ffffff"/>
+        <rect x="0" y="0" width="1160" height="720" fill="url(#white-dots)"/>
+
+        <g id="viewport-group">
+          <!-- ============================================================
+               1. 165W MAX 20000 POWER BANK WITH INTEGRATED USB-C LANYARD CABLE
+               ============================================================ -->
+          <g id="comp-powerbank" transform="translate(24, 128)" filter="url(#pb-ambient-shadow)">
+            <!-- Braided Integrated USB-C Lanyard Cable (loops from top-right grommet through dock) -->
+            <g>
+              <!-- Back return leg of cord loop -->
+              <path d="M 164,186 C 186,282 190,368 158,368 C 134,368 138,292 148,186"
+                    fill="none" stroke="#3c434f" stroke-width="9" stroke-linecap="round"/>
+              <path d="M 164,186 C 186,282 190,368 158,368 C 134,368 138,292 148,186"
+                    fill="none" stroke="url(#pb-cable-weave)" stroke-width="6.8" stroke-linecap="round"/>
+              <!-- Upper cord emerging from side port grommet -->
+              <path d="M 122,42 C 154,42 158,88 158,140"
+                    fill="none" stroke="#3c434f" stroke-width="9" stroke-linecap="round"/>
+              <path d="M 122,42 C 154,42 158,88 158,140"
+                    fill="none" stroke="url(#pb-cable-weave)" stroke-width="6.8" stroke-linecap="round"/>
+            </g>
+
+            <!-- 3D Space-Grey Metallic Prism Housing -->
+            <!-- Bottom dark shadow base -->
+            <path d="M 10,390 L 106,406 Q 124,406 136,392 L 136,374 L 10,374 Z" fill="#2c333f"/>
+            <!-- Right Chamfered Side Face -->
+            <path d="M 96,4 L 122,12 Q 136,18 136,36 L 136,376 Q 136,392 122,396 L 96,386 Z"
+                  fill="url(#pb-side-shell)" stroke="#2c333f" stroke-width="1"/>
+            <!-- Front Matte Space-Grey Aluminum Shell -->
+            <rect x="0" y="4" width="106" height="390" rx="18" fill="url(#pb-alu-shell)" stroke="#7c879b" stroke-width="1.2"/>
+            <!-- Top beveled edge highlight -->
+            <path d="M 18,6 L 92,6 Q 116,7 128,18" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.8" stroke-linecap="round"/>
+            <!-- Left chamfer metallic highlight strip -->
+            <line x1="12" y1="22" x2="12" y2="378" stroke="rgba(255,255,255,0.28)" stroke-width="2" stroke-linecap="round"/>
+            <!-- Front/Right seam highlight -->
+            <line x1="102" y1="16" x2="102" y2="386" stroke="#363d4a" stroke-width="1"/>
+
+            <!-- Side Circular Recessed Cable Grommet -->
+            <circle cx="122" cy="42" r="8" fill="#222731" stroke="#4f5868" stroke-width="1.2"/>
+            <circle cx="122" cy="42" r="4.5" fill="#181b22"/>
+
+            <!-- Side Recessed Subtle Spec Engraving -->
+            <text x="120" y="138" fill="#5b6475" font-size="5.5" font-weight="700" text-anchor="middle" transform="rotate(-90 120 138)">20000mAh · Bidirectional USB-C</text>
+
+            <!-- Integrated USB-C Lanyard Clip Dock (Right Side) -->
+            <g transform="translate(142, 134)">
+              <!-- Dock back-plate holding silver USB-C plug -->
+              <rect x="14" y="6" width="16" height="34" rx="4" fill="#687285" stroke="#363d4a" stroke-width="1"/>
+              <!-- Brushed silver USB-C tip tucked into holster -->
+              <rect x="17" y="-2" width="11" height="12" rx="3" fill="url(#metal-shield)" stroke="#475569" stroke-width="0.9"/>
+              <!-- Main matte grey outer clip sleeve -->
+              <rect x="0" y="4" width="22" height="50" rx="7" fill="#5e6778" stroke="#363d4a" stroke-width="1.1"/>
+              <line x1="4" y1="10" x2="4" y2="48" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" stroke-linecap="round"/>
+            </g>
+
+            <!-- Top Glossy Black Glass Display Panel -->
+            <rect x="6" y="10" width="94" height="142" rx="10" fill="#06080c" stroke="#333b48" stroke-width="1.2"/>
+            <rect x="8" y="12" width="90" height="138" rx="8.5" fill="url(#pb-glass-panel)"/>
+            <!-- Subtle glass sheen highlight -->
+            <polygon points="10,14 58,14 20,144 10,144" fill="rgba(255,255,255,0.045)"/>
+
+            <!-- OLED Percentage & Cyan-Emerald Charge Bar -->
+            <text id="pb-pct-text" x="49" y="72" fill="#ffffff" font-size="25" font-weight="800" font-family="ui-sans-serif, system-ui, sans-serif" text-anchor="middle" filter="url(#pb-led-glow)">76<tspan font-size="11" font-weight="700" dx="1">%</tspan></text>
+            <g id="pb-leds" filter="url(#pb-led-glow)">
+              <rect x="26" y="81" width="38" height="3.5" rx="1.75" fill="url(#pb-oled-bar)"/>
+              <circle cx="67.5" cy="82.7" r="1.8" fill="#ffffff"/>
+              <rect x="71" y="81" width="9" height="3.5" rx="1.75" fill="#10b981"/>
+            </g>
+            <text id="pb-status-text" x="53" y="99" fill="#38bdf8" font-size="7.5" font-weight="700" letter-spacing="0.4" text-anchor="middle">5V OUT READY</text>
+
+            <!-- Interactive Display Button Pill with Horizontal Bar Icon -->
+            <g id="pb-power-btn" transform="translate(56, 118)" style="cursor:pointer;">
+              <title>Click to toggle Power Bank ON / Standby</title>
+              <rect x="0" y="0" width="32" height="17" rx="4.5" fill="#11141a" stroke="#2c3340" stroke-width="1.2"/>
+              <rect x="1.5" y="1.5" width="29" height="14" rx="3.5" fill="#181b23"/>
+              <line x1="9" y1="8.5" x2="23" y2="8.5" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
+            </g>
+
+            <!-- Bottom-Left Vertical Matte-Stamped Typography -->
+            <g transform="translate(36, 330) rotate(-90)" fill="#181c24">
+              <text x="0" y="0" font-size="14.5" font-weight="800" letter-spacing="0.4" text-anchor="middle">165W MAX</text>
+              <text x="-2" y="11" fill="#2c3340" font-size="7.2" font-weight="700" letter-spacing="0.3" text-anchor="middle">20000 POWER BANK</text>
+            </g>
+
+            <!-- Subtle USB-A / USB-C Port Label on Bottom Trim for Stage 1+ Power Tap -->
+            <rect x="22" y="384" width="62" height="6" rx="3" fill="#181c24" stroke="#4f5868" stroke-width="0.6"/>
+          </g>
+
+          <!-- ============================================================
+               2. 1:1 PHOTO-ACCURATE DOIT ESP32 DEVKIT V1 (30-PIN USB-C / CP2102)
+               ============================================================ -->
+          <g id="comp-esp32" transform="translate(254, 152)" filter="url(#board-shadow)">
+            <!-- 3D Board Thickness -->
+            <rect x="5" y="8" width="234" height="412" rx="8" fill="#05070a"/>
+            <!-- Glossy Matte-Black PCB Substrate -->
+            <rect x="0" y="0" width="234" height="412" rx="8" fill="url(#pcb-gloss-black)" stroke="#3f4654" stroke-width="1.4"/>
+
+            <!-- 4 Tin-Plated Corner Mounting Holes -->
+            <g>
+              <circle cx="15" cy="14" r="6" fill="#ffffff" stroke="url(#solder-dome)" stroke-width="3.5"/>
+              <circle cx="219" cy="14" r="6" fill="#ffffff" stroke="url(#solder-dome)" stroke-width="3.5"/>
+              <circle cx="15" cy="398" r="6" fill="#ffffff" stroke="url(#solder-dome)" stroke-width="3.5"/>
+              <circle cx="219" cy="398" r="6" fill="#ffffff" stroke="url(#solder-dome)" stroke-width="3.5"/>
+            </g>
+
+            <!-- ESP-WROOM-32 Sub-PCB & Gold Meander PCB Antenna -->
+            <rect x="54" y="4" width="126" height="58" rx="2" fill="#0a0c10" stroke="#272c36"/>
+            <path d="M 78 48 L 78 13 L 94 13 L 94 38 L 111 38 L 111 13 L 128 13 L 128 38 L 145 38 L 145 13 L 164 13 L 164 46"
+                  fill="none" stroke="#d4af37" stroke-width="3.2" stroke-linecap="square"/>
+            <circle cx="145" cy="52" r="2.6" fill="#d4af37"/>
+            <circle cx="164" cy="52" r="2.6" fill="#d4af37"/>
+            <text x="116" y="56" fill="#e2e8f0" font-size="8" font-weight="800" text-anchor="middle">K</text>
+
+            <!-- Shield Castellated Gold/Silver Pads (Left, Right, Bottom) -->
+            <g id="esp-castellated-pads" fill="url(#gold-pad)"></g>
+
+            <!-- Champagne-Nickel Brushed RF Shield -->
+            <rect x="52" y="62" width="130" height="122" rx="5" fill="url(#esp-shield)" stroke="#78756a" stroke-width="1.4"/>
+            <rect x="55" y="65" width="124" height="116" rx="3.5" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="0.9"/>
+
+            <!-- Authentic Laser-Etched Shield Markings -->
+            <rect x="62" y="80" width="38" height="20" rx="5" fill="#6b675b"/>
+            <text x="81" y="94" fill="#ebe7dc" font-size="11" font-weight="800" text-anchor="middle">Wi Fi</text>
+            <text x="137" y="96" fill="#4f4c43" font-size="16" font-weight="800" text-anchor="middle">ESP-32</text>
+
+            <!-- TELEC / Bluetooth / FC / CE Icons Row -->
+            <circle cx="77" cy="122" r="10.5" fill="none" stroke="#5c594f" stroke-width="1.2"/>
+            <path d="M 71 122 Q 77 115 83 122 M 73 126 L 81 126" fill="none" stroke="#5c594f" stroke-width="1.1"/>
+            <circle cx="101" cy="122" r="9.5" fill="#5c594f"/>
+            <path d="M 99 116 L 99 128 M 99 116 L 104 119 L 96 125 M 99 128 L 104 125 L 96 119" fill="none" stroke="#e2dfd6" stroke-width="1.2"/>
+            <text x="126" y="127" fill="#5c594f" font-size="14" font-weight="800" text-anchor="middle">FC</text>
+            <text x="152" y="127" fill="#5c594f" font-size="14" font-weight="800" text-anchor="middle">CE</text>
+
+            <text x="117" y="148" fill="#4f4c43" font-size="10" font-weight="700" text-anchor="middle">WiFi+BT SoC Inside</text>
+            <text x="117" y="164" fill="#4f4c43" font-size="10.5" font-weight="700" text-anchor="middle">ISM2.4G 802.11/b/g/n</text>
+            <circle cx="62" cy="173" r="4.2" fill="#18181b"/>
+
+            <!-- Row of 7 SMD Resistors & MLCC Cap Below Shield -->
+            <g transform="translate(55, 196)">
+              <!-- 103 x 4 -->
+              <g transform="translate(0,0)"><rect width="12" height="19" rx="1" fill="#cbd5e1"/><rect x="1.5" y="4" width="9" height="11" fill="#0f172a"/><text x="6" y="12" fill="#cbd5e1" font-size="5.5" text-anchor="middle">103</text></g>
+              <g transform="translate(17,0)"><rect width="12" height="19" rx="1" fill="#cbd5e1"/><rect x="1.5" y="4" width="9" height="11" fill="#0f172a"/><text x="6" y="12" fill="#cbd5e1" font-size="5.5" text-anchor="middle">103</text></g>
+              <g transform="translate(34,0)"><rect width="12" height="19" rx="1" fill="#cbd5e1"/><rect x="1.5" y="4" width="9" height="11" fill="#0f172a"/><text x="6" y="12" fill="#cbd5e1" font-size="5.5" text-anchor="middle">103</text></g>
+              <g transform="translate(51,0)"><rect width="12" height="19" rx="1" fill="#cbd5e1"/><rect x="1.5" y="4" width="9" height="11" fill="#0f172a"/><text x="6" y="12" fill="#cbd5e1" font-size="5.5" text-anchor="middle">103</text></g>
+              <!-- Tan MLCC Cap -->
+              <g transform="translate(68,1)"><rect width="12" height="17" rx="1.5" fill="#cbd5e1"/><rect x="2" y="3" width="8" height="11" fill="#b45309"/></g>
+              <!-- 103 x 2 -->
+              <g transform="translate(85,0)"><rect width="12" height="19" rx="1" fill="#cbd5e1"/><rect x="1.5" y="4" width="9" height="11" fill="#0f172a"/><text x="6" y="12" fill="#cbd5e1" font-size="5.5" text-anchor="middle">103</text></g>
+              <g transform="translate(102,0)"><rect width="12" height="19" rx="1" fill="#cbd5e1"/><rect x="1.5" y="4" width="9" height="11" fill="#0f172a"/><text x="6" y="12" fill="#cbd5e1" font-size="5.5" text-anchor="middle">103</text></g>
+            </g>
+
+            <!-- Left Ceramic Caps -->
+            <g transform="translate(54, 224)">
+              <rect x="0" y="0" width="12" height="19" rx="2" fill="#cbd5e1"/><rect x="2" y="3" width="8" height="13" fill="#b45309"/>
+              <rect x="0" y="24" width="12" height="19" rx="2" fill="#cbd5e1"/><rect x="2" y="27" width="8" height="13" fill="#b45309"/>
+            </g>
+
+            <!-- White-Framed Blue C106 Tantalum / Film Capacitor -->
+            <rect x="74" y="222" width="46" height="18" rx="2" fill="none" stroke="#f8fafc" stroke-width="1.3"/>
+            <rect x="78" y="225" width="38" height="12" rx="2" fill="#cbd5e1"/>
+            <rect x="82" y="225" width="30" height="12" rx="1.5" fill="#1d4ed8"/>
+            <text x="97" y="234" fill="#e0f2fe" font-size="7.5" font-weight="800" text-anchor="middle">C106</text>
+
+            <!-- AMS1117 3.3 Tiny IC + SOT-223 3.3V Voltage Regulator -->
+            <rect x="78" y="248" width="26" height="24" rx="2" fill="#0f172a" stroke="#94a3b8" stroke-width="1"/>
+            <text x="91" y="257" fill="#cbd5e1" font-size="5.2" font-weight="700" text-anchor="middle">AMS1117</text>
+            <text x="91" y="264" fill="#cbd5e1" font-size="5.2" text-anchor="middle">3.3</text>
+            <text x="91" y="270" fill="#94a3b8" font-size="4.6" text-anchor="middle">H618PE</text>
+
+            <!-- Large SOT-223 Regulator Package (Lower Left) -->
+            <g transform="translate(50, 290)">
+              <rect x="10" y="0" width="22" height="8" rx="1" fill="url(#metal-shield)" stroke="#64748b"/>
+              <rect x="0" y="8" width="42" height="26" rx="2" fill="#0f172a" stroke="#475569"/>
+              <rect x="4" y="34" width="6" height="11" fill="#cbd5e1"/>
+              <rect x="18" y="34" width="6" height="11" fill="#cbd5e1"/>
+              <rect x="32" y="34" width="6" height="11" fill="#cbd5e1"/>
+            </g>
+
+            <!-- Q2 & Q1 Auto-Reset Transistors -->
+            <g transform="translate(122, 224)">
+              <text x="12" y="-3" fill="#f8fafc" font-size="8.5" font-weight="700" text-anchor="middle">Q2</text>
+              <rect x="2" y="2" width="20" height="12" rx="1" fill="#0f172a" stroke="#64748b"/>
+              <rect x="4" y="-1" width="4" height="3" fill="#cbd5e1"/><rect x="16" y="-1" width="4" height="3" fill="#cbd5e1"/><rect x="10" y="14" width="4" height="3" fill="#cbd5e1"/>
+              <text x="12" y="10" fill="#94a3b8" font-size="5.5" text-anchor="middle">J3Y</text>
+
+              <text x="44" y="-3" fill="#f8fafc" font-size="8.5" font-weight="700" text-anchor="middle">Q1</text>
+              <rect x="34" y="2" width="20" height="12" rx="1" fill="#0f172a" stroke="#64748b"/>
+              <rect x="36" y="-1" width="4" height="3" fill="#cbd5e1"/><rect x="48" y="-1" width="4" height="3" fill="#cbd5e1"/><rect x="42" y="14" width="4" height="3" fill="#cbd5e1"/>
+              <text x="44" y="10" fill="#94a3b8" font-size="5.5" text-anchor="middle">J3Y</text>
+            </g>
+
+            <!-- Right Vertical SMD Resistors (102, 103, 203) & Ceramic Caps -->
+            <g transform="translate(152, 248)">
+              <rect x="0" y="0" width="18" height="10" rx="1" fill="#cbd5e1"/><rect x="4" y="1.5" width="10" height="7" fill="#0f172a"/><text x="9" y="7" fill="#e2e8f0" font-size="5" text-anchor="middle">103</text>
+              <rect x="0" y="15" width="18" height="10" rx="1" fill="#cbd5e1"/><rect x="4" y="16.5" width="10" height="7" fill="#0f172a"/><text x="9" y="22" fill="#e2e8f0" font-size="5" text-anchor="middle">203</text>
+              <rect x="0" y="30" width="18" height="10" rx="1.5" fill="#cbd5e1"/><rect x="4" y="31.5" width="10" height="7" fill="#b45309"/>
+              <rect x="0" y="45" width="18" height="10" rx="1.5" fill="#cbd5e1"/><rect x="4" y="46.5" width="10" height="7" fill="#b45309"/>
+              <rect x="0" y="60" width="18" height="10" rx="1.5" fill="#cbd5e1"/><rect x="4" y="61.5" width="10" height="7" fill="#b45309"/>
+              <rect x="0" y="75" width="18" height="10" rx="1" fill="#cbd5e1"/><rect x="4" y="76.5" width="10" height="7" fill="#b45309"/>
+            </g>
+            <g transform="translate(116, 250)">
+              <rect x="0" y="0" width="16" height="9" rx="1" fill="#cbd5e1"/><rect x="3.5" y="1" width="9" height="7" fill="#0f172a"/><text x="8" y="6.5" fill="#e2e8f0" font-size="4.8" text-anchor="middle">102</text>
+            </g>
+
+            <!-- SILABS CP2102 USB-to-UART Bridge QFN-28 IC -->
+            <g transform="translate(103, 286)">
+              <rect x="-2" y="4" width="40" height="28" fill="#cbd5e1" opacity="0.75"/>
+              <rect x="4" y="-2" width="28" height="40" fill="#cbd5e1" opacity="0.75"/>
+              <rect x="0" y="0" width="36" height="36" rx="2" fill="#0f172a" stroke="#64748b" stroke-width="1"/>
+              <circle cx="5" cy="5" r="1.5" fill="#64748b"/>
+              <text x="18" y="11" fill="#e2e8f0" font-size="5.6" font-weight="700" text-anchor="middle">SILABS</text>
+              <text x="18" y="18" fill="#e2e8f0" font-size="5.6" font-weight="700" text-anchor="middle">CP2102</text>
+              <text x="18" y="25" fill="#94a3b8" font-size="5" text-anchor="middle">FCP03X</text>
+              <text x="18" y="31" fill="#94a3b8" font-size="5" text-anchor="middle">A433X</text>
+            </g>
+
+            <!-- Status PWR (Red) & TX (Blue) SMD LEDs -->
+            <rect id="esp-pwr-led" x="68" y="343" width="6" height="4" fill="#ef4444" filter="url(#pb-led-glow)"/>
+            <rect id="esp-tx-led" x="158" y="343" width="6" height="4" fill="#1e293b"/>
+
+            <!-- Tactile EN Reset Switch -->
+            <g id="esp-rst-btn" transform="translate(52, 360)" style="cursor:pointer;">
+              <title>Click to pulse ESP32 EN Reset</title>
+              <text x="-5" y="19" fill="#f8fafc" font-size="9" font-weight="800" text-anchor="middle">EN</text>
+              <rect x="2" y="0" width="28" height="26" rx="3" fill="url(#metal-shield)" stroke="#475569" stroke-width="1"/>
+              <circle cx="16" cy="13" r="6.5" fill="#18181b" stroke="#64748b"/>
+              <circle cx="6" cy="4" r="1.8" fill="#64748b"/><circle cx="26" cy="4" r="1.8" fill="#64748b"/>
+              <circle cx="6" cy="22" r="1.8" fill="#64748b"/><circle cx="26" cy="22" r="1.8" fill="#64748b"/>
+            </g>
+
+            <!-- Protruding Brushed Stainless USB Type-C Port -->
+            <g transform="translate(86, 364)">
+              <rect x="6" y="-6" width="48" height="8" fill="#cbd5e1"/>
+              <rect x="0" y="0" width="60" height="50" rx="11" fill="url(#metal-shield)" stroke="#475569" stroke-width="1.3"/>
+              <rect x="10" y="16" width="40" height="22" rx="11" fill="#090d14" stroke="#64748b" stroke-width="1"/>
+              <rect x="17" y="25" width="26" height="4" rx="2" fill="#eab308"/>
+              <circle cx="14" cy="9" r="2.6" fill="#475569"/>
+              <circle cx="46" cy="9" r="2.6" fill="#475569"/>
+            </g>
+
+            <!-- Tactile BOOT Switch -->
+            <g transform="translate(152, 360)">
+              <text x="34" y="19" fill="#f8fafc" font-size="8.5" font-weight="800" text-anchor="middle">BOOT</text>
+              <rect x="-2" y="0" width="28" height="26" rx="3" fill="url(#metal-shield)" stroke="#475569" stroke-width="1"/>
+              <circle cx="12" cy="13" r="6.5" fill="#18181b" stroke="#64748b"/>
+              <circle cx="2" cy="4" r="1.8" fill="#64748b"/><circle cx="22" cy="4" r="1.8" fill="#64748b"/>
+              <circle cx="2" cy="22" r="1.8" fill="#64748b"/><circle cx="22" cy="22" r="1.8" fill="#64748b"/>
+            </g>
+
+            <!-- Exact 15 Left + 15 Right Solder Dome Pins & Silkscreen (DOIT 30-Pin) -->
+            <g id="esp32-pins-layer"></g>
+          </g>
+
+          <!-- ============================================================
+               3. GY-GPS6MV1 (u-blox NEO-6M-0-001) + CERAMIC PATCH ANTENNA
+               ============================================================ -->
+          <g id="gps-module-unit" transform="translate(578, 22)" filter="url(#board-shadow)" style="cursor:pointer;">
+            <!-- Grey Micro-Coax Pigtail Cable (Patch Antenna -> Blue PCB U.FL) -->
+            <path d="M 48,112 C 52,158 118,176 206,136" fill="none" stroke="#64748b" stroke-width="5" stroke-linecap="round"/>
+            <path d="M 48,112 C 52,158 118,176 206,136" fill="none" stroke="#cbd5e1" stroke-width="2.6" stroke-linecap="round"/>
+
+            <!-- Left Piece: External 25x25 Ceramic Patch Antenna -->
+            <g transform="translate(0, 12)">
+              <rect x="2" y="4" width="98" height="98" rx="4" fill="#14532d"/>
+              <rect x="0" y="0" width="98" height="98" rx="4" fill="#16a34a" stroke="#15803d" stroke-width="1"/>
+              <!-- Chamfered gold-rimmed ceramic block -->
+              <polygon points="10,4 88,4 94,10 94,88 88,94 10,94 4,88 4,10" fill="url(#gps-patch)" stroke="#eab308" stroke-width="2"/>
+              <polygon points="14,9 84,9 89,14 89,84 84,89 14,89 9,84 9,14" fill="none" stroke="#d6c7a1" stroke-width="1"/>
+              <!-- Center RF feed solder dot -->
+              <circle cx="49" cy="49" r="9.5" fill="#d4d4d8" stroke="#a1a1aa" stroke-width="1"/>
+              <circle cx="49" cy="49" r="6.8" fill="url(#solder-dome)"/>
+              <!-- Coax strain boot under patch -->
+              <rect x="44" y="96" width="8" height="7" rx="1.5" fill="#475569"/>
+            </g>
+
+            <!-- Right Piece: Royal Blue GY-GPS6MV1 Breakout PCB -->
+            <g transform="translate(132, 8)">
+              <!-- 3D Edge Thickness + Solder Mask -->
+              <rect x="3" y="5" width="116" height="136" rx="3" fill="#041e42"/>
+              <rect x="0" y="0" width="116" height="136" rx="3" fill="url(#pcb-royal-blue)" stroke="#1d4ed8" stroke-width="1.2"/>
+
+              <!-- Subtle PCB Copper Traces -->
+              <g stroke="#1e70cc" stroke-width="1.1" fill="none">
+                <path d="M 16 54 H 28 V 114"/>
+                <path d="M 60 12 V 42"/>
+                <path d="M 88 20 V 44"/>
+                <path d="M 94 114 V 126"/>
+              </g>
+
+              <!-- MS621FE Rechargeable Coin Backup Battery (Top-Left) -->
+              <g transform="translate(24, 24)">
+                <circle cx="0" cy="0" r="15" fill="#94a3b8" stroke="#475569" stroke-width="1"/>
+                <circle cx="0" cy="0" r="13" fill="url(#coin-cell)"/>
+                <path d="M -5,-12 H 5 V -7 H -5 Z" fill="#cbd5e1" stroke="#64748b" stroke-width="0.6"/>
+                <text x="0" y="3" fill="#475569" font-size="6" font-weight="800" text-anchor="middle">MS621</text>
+              </g>
+
+              <!-- Orange Tantalum Capacitor + 8-Pin EEPROM SOIC -->
+              <rect x="14" y="46" width="11" height="16" rx="1.8" fill="#f59e0b" stroke="#b45309" stroke-width="0.8"/>
+              <rect x="14" y="46" width="11" height="4" rx="1" fill="#fcd34d"/>
+              <g transform="translate(12, 72)">
+                <rect x="-3" y="2" width="17" height="3" fill="#cbd5e1"/>
+                <rect x="-3" y="7" width="17" height="3" fill="#cbd5e1"/>
+                <rect x="-3" y="12" width="17" height="3" fill="#cbd5e1"/>
+                <rect x="-3" y="17" width="17" height="3" fill="#cbd5e1"/>
+                <rect x="0" y="0" width="11" height="22" rx="1.2" fill="#18181b" stroke="#475569" stroke-width="0.7"/>
+              </g>
+
+              <!-- Tiny SMD Caps/Resistors + PPS Status LED -->
+              <rect x="44" y="8" width="10" height="6" rx="0.8" fill="#18181b"/>
+              <circle id="gps-pps-led" cx="44" cy="22" r="2.8" fill="#22c55e" filter="url(#pb-led-glow)"/>
+              <rect x="52" y="20" width="6" height="4" fill="#18181b"/>
+              <rect x="86" y="34" width="10" height="7" rx="1" fill="#18181b"/>
+
+              <!-- Top-Right 4 Gold Header Holes: GND, RX, TX, VCC (1:1 photo order!) -->
+              <g font-size="7.5" font-weight="800" fill="#f8fafc" text-anchor="middle">
+                <circle cx="62" cy="11" r="4.5" fill="url(#gold-pad)" stroke="#0f172a" stroke-width="0.6"/>
+                <circle cx="62" cy="11" r="2.2" fill="#ffffff"/>
+                <text x="62" y="26">GND</text>
+
+                <circle cx="77" cy="11" r="4.5" fill="url(#gold-pad)" stroke="#0f172a" stroke-width="0.6"/>
+                <circle cx="77" cy="11" r="2.2" fill="#ffffff"/>
+                <text x="77" y="26">RX</text>
+
+                <circle cx="92" cy="11" r="4.5" fill="url(#gold-pad)" stroke="#0f172a" stroke-width="0.6"/>
+                <circle cx="92" cy="11" r="2.2" fill="#ffffff"/>
+                <text x="92" y="26">TX</text>
+
+                <circle cx="107" cy="11" r="4.5" fill="url(#gold-pad)" stroke="#0f172a" stroke-width="0.6"/>
+                <circle cx="107" cy="11" r="2.2" fill="#ffffff"/>
+                <text x="107" y="26">VCC</text>
+              </g>
+
+              <!-- Center-Right Silver u-blox NEO-6M-0-001 Shield Can -->
+              <g transform="translate(36, 46)">
+                <rect x="0" y="0" width="60" height="58" rx="1.5" fill="#166534" stroke="#cbd5e1" stroke-width="1"/>
+                <rect x="3" y="2" width="54" height="54" rx="2" fill="url(#metal-shield)" stroke="#64748b" stroke-width="0.9"/>
+                <text x="30" y="13" fill="#475569" font-size="7" font-weight="800" text-anchor="middle">NEO-6M-0-001</text>
+                <text x="14" y="22" fill="#334155" font-size="5.5" font-weight="700">24237851947</text>
+                <text x="14" y="29" fill="#334155" font-size="5.5" font-weight="700">1529  0400 19</text>
+                <!-- Pin 1 dot + Mini QR Matrix -->
+                <circle cx="11" cy="46" r="3" fill="#1e293b"/>
+                <g transform="translate(34, 34)" fill="#1e293b">
+                  <rect x="0" y="0" width="16" height="16" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+                  <rect x="3" y="3" width="4" height="4"/>
+                  <rect x="9" y="3" width="4" height="3"/>
+                  <rect x="3" y="9" width="3" height="4"/>
+                  <rect x="8" y="8" width="5" height="5"/>
+                </g>
+              </g>
+
+              <!-- Vertical Silkscreen GY-GPS6MV1 on Right Edge -->
+              <text x="108" y="80" fill="#e2e8f0" font-size="7" font-weight="800" text-anchor="middle" transform="rotate(-90 108 80)">GY-GPS6MV1</text>
+
+              <!-- Bottom Brass U.FL Coax Socket + 3 Mounting Holes -->
+              <circle cx="14" cy="122" r="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+              <circle cx="42" cy="118" r="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+              <circle cx="102" cy="122" r="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+              <!-- Gold IPEX/U.FL Connector -->
+              <g transform="translate(74, 120)">
+                <rect x="-4" y="-2" width="14" height="12" rx="2" fill="url(#gold-pad)" stroke="#78350f" stroke-width="0.8"/>
+                <circle cx="3" cy="4" r="3.5" fill="#eab308" stroke="#fde047" stroke-width="1"/>
+              </g>
+            </g>
+          </g>
+
+          <!-- ============================================================
+               4. HC-SR04 ULTRASONIC SENSOR (1:1 PHOTO ACCURATE)
+               ============================================================ -->
+          <g id="hcsr04-unit" transform="translate(888, 126)" filter="url(#board-shadow)" style="cursor:pointer;">
+            <!-- Subtle Ultrasonic Wave Visual Ping -->
+            <g id="hcsr-ping" opacity="0">
+              <path d="M 38,-6 Q 54,-20 70,-6" fill="none" stroke="#0ea5e9" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M 166,-6 Q 182,-20 198,-6" fill="none" stroke="#0ea5e9" stroke-width="2.5" stroke-linecap="round"/>
+            </g>
+
+            <!-- 3D Blue PCB Body -->
+            <rect x="4" y="6" width="236" height="110" rx="4" fill="#041e42"/>
+            <rect x="0" y="0" width="236" height="110" rx="4" fill="url(#pcb-royal-blue)" stroke="#1d4ed8" stroke-width="1.2"/>
+
+            <!-- Corner Silver-Ring Mounting Holes + Alignment Vias -->
+            <circle cx="11" cy="11" r="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="2.2"/>
+            <circle cx="225" cy="11" r="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="2.2"/>
+            <circle cx="11" cy="99" r="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="2.2"/>
+            <circle cx="225" cy="99" r="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="2.2"/>
+            <circle cx="25" cy="98" r="2.2" fill="#090d14" stroke="#60a5fa" stroke-width="0.7"/>
+            <circle cx="211" cy="98" r="2.2" fill="#090d14" stroke="#60a5fa" stroke-width="0.7"/>
+
+            <!-- Top Center 4.000 MHz Metal Crystal Oscillator -->
+            <rect x="95" y="4" width="46" height="18" rx="9" fill="#94a3b8" stroke="#475569" stroke-width="1"/>
+            <rect x="97" y="5.5" width="42" height="15" rx="7.5" fill="url(#metal-shield)"/>
+            <line x1="103" y1="10" x2="133" y2="10" stroke="#ffffff" stroke-width="1.2" opacity="0.75"/>
+
+            <!-- Left Ultrasonic Transducer (T) -->
+            <g transform="translate(54, 55)">
+              <circle cx="0" cy="0" r="44" fill="#475569"/>
+              <circle cx="0" cy="0" r="42" fill="url(#hcsr-rim)" stroke="#cbd5e1" stroke-width="0.8"/>
+              <circle cx="0" cy="0" r="35" fill="#e2e8f0" stroke="#64748b" stroke-width="1.4"/>
+              <circle cx="0" cy="0" r="32" fill="url(#hcsr-mesh)" stroke="#0f172a" stroke-width="1.2"/>
+              <circle cx="0" cy="0" r="31.5" fill="url(#hcsr-cone)"/>
+            </g>
+
+            <!-- Right Ultrasonic Transducer (R) -->
+            <g transform="translate(182, 55)">
+              <circle cx="0" cy="0" r="44" fill="#475569"/>
+              <circle cx="0" cy="0" r="42" fill="url(#hcsr-rim)" stroke="#cbd5e1" stroke-width="0.8"/>
+              <circle cx="0" cy="0" r="35" fill="#e2e8f0" stroke="#64748b" stroke-width="1.4"/>
+              <circle cx="0" cy="0" r="32" fill="url(#hcsr-mesh)" stroke="#0f172a" stroke-width="1.2"/>
+              <circle cx="0" cy="0" r="31.5" fill="url(#hcsr-cone)"/>
+            </g>
+
+            <!-- Center White Silkscreen HC-SR04 -->
+            <text x="118" y="48" fill="#ffffff" font-size="11.5" font-weight="800" text-anchor="middle" letter-spacing="0.6">HC-SR04</text>
+
+            <!-- SMD Passives Row below Label -->
+            <g>
+              <rect x="97" y="59" width="5" height="6" rx="0.8" fill="#18181b" stroke="#94a3b8" stroke-width="0.5"/>
+              <rect x="106" y="59" width="5" height="6" rx="0.8" fill="#a16207" stroke="#e2e8f0" stroke-width="0.5"/>
+              <rect x="115" y="59" width="5" height="6" rx="0.8" fill="#a16207" stroke="#e2e8f0" stroke-width="0.5"/>
+              <rect x="124" y="59" width="5" height="6" rx="0.8" fill="#18181b" stroke="#94a3b8" stroke-width="0.5"/>
+              <rect x="133" y="59" width="6" height="6" rx="0.8" fill="#cbd5e1" stroke="#475569" stroke-width="0.5"/>
+            </g>
+
+            <!-- Vertical Pin Silkscreen Labels: VCC, Trig, Echo, Gnd -->
+            <g font-size="8.5" font-weight="800" fill="#ffffff" text-anchor="start">
+              <text x="99" y="96" transform="rotate(-90 99 96)">Vcc</text>
+              <text x="114" y="96" transform="rotate(-90 114 96)">Trig</text>
+              <text x="129" y="96" transform="rotate(-90 129 96)">Echo</text>
+              <text x="144" y="96" transform="rotate(-90 144 96)">Gnd</text>
+            </g>
+
+            <!-- Bottom 4-Pin Black Plastic Header + 4 Protruding Gold Square Pins -->
+            <g transform="translate(88, 100)">
+              <rect x="0" y="0" width="60" height="12" rx="1.5" fill="#18181b" stroke="#020617" stroke-width="1"/>
+              <!-- 4 Plastic Segment Dividers & Gold Header Pins -->
+              <rect x="6" y="2" width="6" height="8" rx="1" fill="#090d14"/>
+              <rect x="20" y="2" width="6" height="8" rx="1" fill="#090d14"/>
+              <rect x="34" y="2" width="6" height="8" rx="1" fill="#090d14"/>
+              <rect x="48" y="2" width="6" height="8" rx="1" fill="#090d14"/>
+
+              <rect x="7" y="12" width="4" height="28" rx="1.2" fill="url(#gold-pad)" stroke="#a16207" stroke-width="0.5"/>
+              <rect x="21" y="12" width="4" height="28" rx="1.2" fill="url(#gold-pad)" stroke="#a16207" stroke-width="0.5"/>
+              <rect x="35" y="12" width="4" height="28" rx="1.2" fill="url(#gold-pad)" stroke="#a16207" stroke-width="0.5"/>
+              <rect x="49" y="12" width="4" height="28" rx="1.2" fill="url(#gold-pad)" stroke="#a16207" stroke-width="0.5"/>
+            </g>
+          </g>
+
+          <!-- ============================================================
+               5. MINI WHITE BREADBOARD WITH 1kΩ + 2kΩ RESISTORS
+               ============================================================ -->
+          <g transform="translate(612, 232)" filter="url(#board-shadow)">
+            <rect x="4" y="7" width="212" height="106" rx="8" fill="#94a3b8"/>
+            <rect x="0" y="0" width="212" height="106" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+            <line x1="14" y1="14" x2="198" y2="14" stroke="#ef4444" stroke-width="2"/>
+            <line x1="14" y1="92" x2="198" y2="92" stroke="#2563eb" stroke-width="2"/>
+            <rect x="12" y="49" width="188" height="8" rx="2" fill="#e2e8f0"/>
+            <g fill="#334155">
+              <circle cx="30" cy="34" r="3.5"/><circle cx="52" cy="34" r="3.5"/><circle cx="74" cy="34" r="3.5"/><circle cx="96" cy="34" r="3.5"/><circle cx="118" cy="34" r="3.5"/><circle cx="140" cy="34" r="3.5"/><circle cx="162" cy="34" r="3.5"/><circle cx="184" cy="34" r="3.5"/>
+              <circle cx="30" cy="70" r="3.5"/><circle cx="52" cy="70" r="3.5"/><circle cx="74" cy="70" r="3.5"/><circle cx="96" cy="70" r="3.5"/><circle cx="118" cy="70" r="3.5"/><circle cx="140" cy="70" r="3.5"/><circle cx="162" cy="70" r="3.5"/><circle cx="184" cy="70" r="3.5"/>
+            </g>
+            <line x1="30" y1="34" x2="106" y2="34" stroke="#94a3b8" stroke-width="3"/>
+            <rect x="48" y="25" width="40" height="18" rx="6" fill="#fde68a" stroke="#b45309" stroke-width="1.2"/>
+            <rect x="55" y="25" width="4.5" height="18" fill="#78350f"/>
+            <rect x="63" y="25" width="4.5" height="18" fill="#0f172a"/>
+            <rect x="71" y="25" width="4.5" height="18" fill="#dc2626"/>
+            <rect x="79" y="25" width="3.5" height="18" fill="#ca8a04"/>
+            <text x="68" y="22" fill="#334155" font-size="11" font-weight="800" text-anchor="middle">1kΩ</text>
+            <line x1="106" y1="34" x2="184" y2="34" stroke="#94a3b8" stroke-width="3"/>
+            <rect x="126" y="25" width="40" height="18" rx="6" fill="#fde68a" stroke="#b45309" stroke-width="1.2"/>
+            <rect x="133" y="25" width="4.5" height="18" fill="#dc2626"/>
+            <rect x="141" y="25" width="4.5" height="18" fill="#0f172a"/>
+            <rect x="149" y="25" width="4.5" height="18" fill="#dc2626"/>
+            <rect x="157" y="25" width="3.5" height="18" fill="#ca8a04"/>
+            <text x="146" y="22" fill="#334155" font-size="11" font-weight="800" text-anchor="middle">2kΩ</text>
+            <text x="106" y="86" fill="#1e293b" font-size="11" font-weight="700" text-anchor="middle">3.3V SAFE ECHO DIVIDER</text>
+          </g>
+
+          <!-- ============================================================
+               6. PANEL-MOUNT WIRED ACTIVE PIEZO BUZZER (1:1 PHOTO ACCURATE)
+               ============================================================ -->
+          <g id="buzzer-unit" transform="translate(656, 430)" filter="url(#board-shadow)" style="cursor:pointer;">
+            <!-- Subtle Sound Ring Feedback on Click -->
+            <circle id="buzzer-wave" cx="54" cy="48" r="54" fill="none" stroke="#f59e0b" stroke-width="2.5" opacity="0"/>
+
+            <!-- Coiled Red (+) and Black (-) Flying Leads Exiting Bottom-Right -->
+            <path d="M 74,88 C 56,118 -14,114 -14,52 C -14,22 2,14 14,14" fill="none" stroke="#dc2626" stroke-width="4.2" stroke-linecap="round"/>
+            <path d="M 80,86 C 64,132 -32,126 -30,48 C -28,4 -6,-10 12,-14" fill="none" stroke="#18181b" stroke-width="4.4" stroke-linecap="round"/>
+            <!-- Tinned silver bare wire tips -->
+            <circle cx="14" cy="14" r="2.6" fill="#cbd5e1" stroke="#991b1b" stroke-width="0.6"/>
+            <circle cx="12" cy="-14" r="2.6" fill="#cbd5e1" stroke="#334155" stroke-width="0.6"/>
+            <text x="19" y="-11" fill="#0f172a" font-size="9.5" font-weight="800">GND (-)</text>
+            <text x="20" y="17" fill="#dc2626" font-size="9.5" font-weight="800">VCC (+)</text>
+
+            <!-- Left & Right Panel Mounting Ears with Screw Holes -->
+            <g transform="rotate(14 54 50)">
+              <polygon points="-8,42 12,35 12,65 -8,58" fill="#272c35" stroke="#0f172a" stroke-width="1.1"/>
+              <circle cx="1" cy="50" r="4" fill="#ffffff" stroke="#475569" stroke-width="1"/>
+              <polygon points="116,42 96,35 96,65 116,58" fill="#272c35" stroke="#0f172a" stroke-width="1.1"/>
+              <circle cx="107" cy="50" r="4" fill="#ffffff" stroke="#475569" stroke-width="1"/>
+            </g>
+
+            <!-- 3D Cylindrical ABS Housing -->
+            <circle cx="56" cy="58" r="46" fill="#0f172a"/>
+            <circle cx="54" cy="48" r="46" fill="url(#buzzer-abs)" stroke="#3f4654" stroke-width="1.5"/>
+            <!-- Recessed Ring & Pebbled Raised Top Cap -->
+            <circle cx="54" cy="48" r="36" fill="#11141a"/>
+            <circle cx="54" cy="48" r="34" fill="url(#buzzer-cap)" stroke="#475569" stroke-width="0.8"/>
+            <!-- Central Sound Aperture revealing Shiny Silver Piezo Disc -->
+            <circle cx="54" cy="48" r="9.5" fill="#090b0e" stroke="#334155" stroke-width="1.2"/>
+            <circle cx="54" cy="48" r="7" fill="url(#metal-shield)"/>
+            <line x1="48" y1="46" x2="60" y2="46" stroke="#94a3b8" stroke-width="0.8"/>
+            <text x="54" y="138" fill="#0f172a" font-size="11.5" font-weight="800" text-anchor="middle">ACTIVE PIEZO BUZZER</text>
+          </g>
+
+          <!-- ============================================================
+               7. AI-THINKER ESP32-CAM (RHYX-M21-45 / GC2145 + HIGH-POWER FLASH)
+               ============================================================ -->
+          <g transform="translate(874, 392)" filter="url(#board-shadow)">
+            <!-- 3D PCB Slab Depth + Matte Black Body -->
+            <rect x="4" y="7" width="236" height="278" rx="12" fill="#090d14"/>
+            <rect x="0" y="0" width="236" height="278" rx="12" fill="#0b0e14" stroke="#334155" stroke-width="1.4"/>
+            <rect x="2" y="2" width="232" height="274" rx="10" fill="none" stroke="#1e293b" stroke-width="0.8"/>
+
+            <!-- Subtle PCB copper traces under solder mask -->
+            <g stroke="#1a2232" stroke-width="1.2" fill="none">
+              <path d="M 38 188 H 62 V 202"/>
+              <path d="M 46 188 V 214 H 72"/>
+              <path d="M 178 186 V 208 H 196"/>
+              <path d="M 164 192 V 222"/>
+            </g>
+
+            <!-- Top-Center Brushed Stainless microSD Card Push-Push Metal Cage -->
+            <g transform="translate(46, 12)">
+              <rect x="-4" y="18" width="6" height="14" rx="1" fill="#cbd5e1"/>
+              <rect x="142" y="18" width="6" height="14" rx="1" fill="#cbd5e1"/>
+              <rect x="-4" y="74" width="6" height="16" rx="1" fill="#cbd5e1"/>
+              <rect x="142" y="74" width="6" height="16" rx="1" fill="#cbd5e1"/>
+              <path d="M 0,4 H 52 L 58,12 H 92 L 98,4 H 144 V 96 H 0 Z" fill="url(#metal-shield)" stroke="#64748b" stroke-width="1.2"/>
+              <rect x="12" y="16" width="16" height="6" rx="1.5" fill="#94a3b8" stroke="#64748b" stroke-width="0.7"/>
+              <rect x="116" y="16" width="16" height="6" rx="1.5" fill="#94a3b8" stroke="#64748b" stroke-width="0.7"/>
+              <line x1="8" y1="86" x2="136" y2="86" stroke="#94a3b8" stroke-width="1" opacity="0.6"/>
+              <text x="20" y="60" fill="#475569" font-size="8.5" font-weight="800" letter-spacing="0.4">microSD</text>
+            </g>
+
+            <!-- 24-Pin Cream ZIF FPC Camera Connector + Dark Flip-Lock -->
+            <g transform="translate(52, 134)">
+              <rect x="38" y="-36" width="56" height="44" fill="#090c12" stroke="#334155" stroke-width="1"/>
+              <text x="66" y="-22" fill="#e2e8f0" font-size="8" font-weight="800" text-anchor="middle" letter-spacing="0.4">RHYX-</text>
+              <text x="66" y="-12" fill="#e2e8f0" font-size="8" font-weight="800" text-anchor="middle" letter-spacing="0.3">M21-45</text>
+              <text x="44" y="-2" fill="#cbd5e1" font-size="7" font-weight="700">1</text>
+              <text x="88" y="-2" fill="#cbd5e1" font-size="7" font-weight="700" text-anchor="end">24</text>
+              <rect x="8" y="3" width="116" height="8" rx="1.5" fill="#1e293b" stroke="#020617" stroke-width="0.8"/>
+              <rect x="0" y="8" width="132" height="22" rx="2.5" fill="#f3ede0" stroke="#cbbda0" stroke-width="1.2"/>
+              <rect x="6" y="11" width="120" height="5" rx="1" fill="#dcd2ba"/>
+              <rect x="-3" y="13" width="4" height="12" rx="0.8" fill="#cbd5e1" stroke="#64748b" stroke-width="0.6"/>
+              <rect x="131" y="13" width="4" height="12" rx="0.8" fill="#cbd5e1" stroke="#64748b" stroke-width="0.6"/>
+              <g id="cam-zif-pins"></g>
+            </g>
+
+            <!-- Square Camera Module Cube (RHYX-M21-45 / GC2145) -->
+            <g transform="translate(86, 30)">
+              <rect x="2" y="3" width="64" height="64" rx="4" fill="#020617" opacity="0.7"/>
+              <rect x="0" y="0" width="64" height="64" rx="4" fill="#161b24" stroke="#475569" stroke-width="1.3"/>
+              <circle cx="32" cy="32" r="24" fill="#0b0f17" stroke="#334155" stroke-width="2" stroke-dasharray="4 3"/>
+              <circle cx="32" cy="32" r="19" fill="#1e293b" stroke="#64748b" stroke-width="1.2"/>
+              <circle cx="32" cy="32" r="13" fill="#05080f" stroke="#334155" stroke-width="1"/>
+              <circle cx="32" cy="32" r="8.5" fill="url(#cam-glass)" stroke="#38bdf8" stroke-width="0.8"/>
+              <circle cx="29" cy="29" r="2.6" fill="#ffffff" opacity="0.72"/>
+              <circle cx="55" cy="9" r="2" fill="#020617" stroke="#475569" stroke-width="0.7"/>
+            </g>
+
+            <!-- Onboard 5V/3V3 Jumper Pads & SMD Passives -->
+            <g>
+              <rect x="50" y="114" width="16" height="10" rx="1.5" fill="#1e293b" stroke="#475569" stroke-width="0.7"/>
+              <rect x="54" y="182" width="10" height="5" rx="0.8" fill="#a16207" stroke="#cbd5e1" stroke-width="0.6"/>
+              <rect x="72" y="182" width="10" height="5" rx="0.8" fill="#a16207" stroke="#cbd5e1" stroke-width="0.6"/>
+              <rect x="92" y="182" width="8" height="5" rx="0.8" fill="#0f172a" stroke="#cbd5e1" stroke-width="0.6"/>
+              <rect x="116" y="182" width="8" height="5" rx="0.8" fill="#0f172a" stroke="#cbd5e1" stroke-width="0.6"/>
+              <text x="58" y="210" fill="#cbd5e1" font-size="7" font-weight="700">3V3 / 5V</text>
+            </g>
+
+            <!-- High-Power Yellow White-Framed SMD Flash LED (GPIO 4) + Status Transistor -->
+            <g id="cam-boot-btn" transform="translate(154, 210)" style="cursor:pointer;">
+              <title>Click to test GPIO 4 Flash LED</title>
+              <text x="-8" y="10" fill="#e2e8f0" font-size="8" font-weight="800">+</text>
+              <text x="-8" y="25" fill="#e2e8f0" font-size="8" font-weight="800">-</text>
+              <rect x="0" y="0" width="28" height="28" rx="4" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+              <circle id="cam-led-io" cx="14" cy="14" r="9" fill="#facc15" stroke="#eab308" stroke-width="1"/>
+              <circle id="cam-led-pwr" cx="14" cy="14" r="4" fill="#fef08a"/>
+            </g>
+
+            <!-- Silkscreen Model Markings matching Photo 1:1 -->
+            <text x="98" y="260" fill="#f8fafc" font-size="16" font-weight="800" text-anchor="middle" letter-spacing="1.2">ESP32-CAM</text>
+
+            <!-- 16 Solder Dome Pins (8 Left + 8 Right: 5V..IO4 & 3V3..GND) -->
+            <g id="cam-pins-layer"></g>
+          </g>
+
+          <!-- Active Connections: Added step by step as firmware/assembly progresses -->
+          <g id="wire-layer" filter="url(#wire-shadow)">
+            <!-- 1. 5V USB Power Cable: Power Bank Bottom Output -> ESP32 Micro-USB Port -->
+            <g id="wire-pb-usb-esp32">
+              <!-- Heavy outer dark cable body + inner woven sleeve + highlight -->
+              <path d="M 77,548 C 77,648 370,656 370,606" fill="none" stroke="#0f172a" stroke-width="11" stroke-linecap="round"/>
+              <path d="M 77,548 C 77,648 370,656 370,606" fill="none" stroke="#334155" stroke-width="7.5" stroke-linecap="round"/>
+              <path d="M 77,548 C 77,648 370,656 370,606" fill="none" stroke="#64748b" stroke-width="1.6" stroke-dasharray="4 4" stroke-linecap="round" opacity="0.7"/>
+
+              <!-- Power Bank Molded Plug & Strain Relief -->
+              <rect x="64" y="514" width="26" height="22" rx="4" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+              <line x1="68" y1="521" x2="86" y2="521" stroke="#475569" stroke-width="1"/>
+              <line x1="68" y1="526" x2="86" y2="526" stroke="#475569" stroke-width="1"/>
+              <rect x="70" y="536" width="14" height="14" rx="2.5" fill="#0f172a" stroke="#475569" stroke-width="1"/>
+              <line x1="71" y1="541" x2="83" y2="541" stroke="#334155" stroke-width="1.2"/>
+              <line x1="71" y1="545" x2="83" y2="545" stroke="#334155" stroke-width="1.2"/>
+
+              <!-- ESP32 Molded Micro-USB Plug & Strain Relief -->
+              <rect x="361" y="560" width="18" height="10" rx="1.5" fill="url(#metal-shield)" stroke="#475569" stroke-width="0.9"/>
+              <rect x="354" y="569" width="32" height="26" rx="4" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+              <!-- Tiny molded USB lightning/power indicator icon -->
+              <circle cx="370" cy="582" r="5.5" fill="#0f172a" stroke="#334155" stroke-width="0.8"/>
+              <path d="M 371,578.5 L 368.5,582.5 H 370.8 L 369.2,585.5 L 372,581.5 H 369.8 Z" fill="#38bdf8"/>
+              <rect x="363" y="595" width="14" height="13" rx="2.5" fill="#0f172a" stroke="#475569" stroke-width="1"/>
+              <line x1="364" y1="599" x2="376" y2="599" stroke="#334155" stroke-width="1.2"/>
+              <line x1="364" y1="603" x2="376" y2="603" stroke="#334155" stroke-width="1.2"/>
+
+              <!-- Clean Pill Label on Cable -->
+              <rect x="148" y="620" width="154" height="22" rx="11" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+              <circle cx="161" cy="631" r="4" fill="#ef4444"/>
+              <text x="230" y="634.5" fill="#0f172a" font-size="9" font-weight="800" text-anchor="middle">5V USB (Swap PC USB to Flash)</text>
+            </g>
+
+            <!-- 2. STAGE 2 BOOT-STRAP FLASHING JUMPERS (DOIT 30-Pin USB-C <-> AI-Thinker ESP32-CAM) -->
+            <g id="wire-stage2-boot-flash">
+              <!-- Jumper A (Yellow): ESP32 EN (263,186) -> ESP32 GND (263,485) -->
+              <path d="M 263,186 C 216,186 216,485 263,485" fill="none" stroke="#ca8a04" stroke-width="4.2" stroke-linecap="round"/>
+              <path d="M 263,186 C 216,186 216,485 263,485" fill="none" stroke="#fef08a" stroke-width="1.2" stroke-linecap="round"/>
+              <circle cx="263" cy="186" r="4.5" fill="#eab308" stroke="#0f172a" stroke-width="1.2"/>
+              <circle cx="263" cy="485" r="4.5" fill="#eab308" stroke="#0f172a" stroke-width="1.2"/>
+              <rect x="190" y="324" width="62" height="19" rx="9.5" fill="#fef9c3" stroke="#ca8a04" stroke-width="1"/>
+              <text x="221" y="337" fill="#713f12" font-size="8.5" font-weight="800" text-anchor="middle">EN &rarr; GND</text>
+
+              <!-- Jumper B (Orange): AI-Thinker IO0 (1099,486) -> GND (1099,514) (Boot-Strap Upload Mode) -->
+              <path d="M 1099,486 C 1134,486 1134,514 1099,514" fill="none" stroke="#ea580c" stroke-width="4.2" stroke-linecap="round"/>
+              <path d="M 1099,486 C 1134,486 1134,514 1099,514" fill="none" stroke="#fed7aa" stroke-width="1.2" stroke-linecap="round"/>
+              <circle cx="1099" cy="486" r="4.5" fill="#f97316" stroke="#0f172a" stroke-width="1.2"/>
+              <circle cx="1099" cy="514" r="4.5" fill="#f97316" stroke="#0f172a" stroke-width="1.2"/>
+              <rect x="1080" y="454" width="76" height="19" rx="9.5" fill="#ffedd5" stroke="#ea580c" stroke-width="1"/>
+              <text x="1118" y="467" fill="#9a3412" font-size="8" font-weight="800" text-anchor="middle">IO0 &rarr; GND BOOT</text>
+
+              <!-- Jumper C (Red): ESP32 VIN (263,508) -> ESP32-CAM 5V (885,430) -->
+              <path d="M 263,508 C 232,508 232,596 540,596 C 720,596 842,596 854,430 L 885,430"
+                    fill="none" stroke="#dc2626" stroke-width="4.2" stroke-linecap="round"/>
+              <path d="M 263,508 C 232,508 232,596 540,596 C 720,596 842,596 854,430 L 885,430"
+                    fill="none" stroke="#fca5a5" stroke-width="1.1" stroke-linecap="round"/>
+              <circle cx="263" cy="508" r="4.5" fill="#ef4444" stroke="#0f172a" stroke-width="1.2"/>
+              <circle cx="885" cy="430" r="4.5" fill="#ef4444" stroke="#0f172a" stroke-width="1.2"/>
+              <rect x="520" y="586" width="84" height="19" rx="9.5" fill="#fee2e2" stroke="#dc2626" stroke-width="1"/>
+              <text x="562" y="599" fill="#991b1b" font-size="8.5" font-weight="800" text-anchor="middle">VIN &rarr; 5V</text>
+
+              <!-- Jumper D (Black): ESP32 GND (479,485) -> ESP32-CAM GND (885,458) -->
+              <path d="M 479,485 C 538,485 546,388 710,388 C 836,388 852,458 885,458"
+                    fill="none" stroke="#0f172a" stroke-width="4.2" stroke-linecap="round"/>
+              <path d="M 479,485 C 538,485 546,388 710,388 C 836,388 852,458 885,458"
+                    fill="none" stroke="#64748b" stroke-width="1.1" stroke-linecap="round"/>
+              <circle cx="479" cy="485" r="4.5" fill="#1e293b" stroke="#020617" stroke-width="1.2"/>
+              <circle cx="885" cy="458" r="4.5" fill="#1e293b" stroke="#020617" stroke-width="1.2"/>
+              <rect x="668" y="378" width="84" height="19" rx="9.5" fill="#f1f5f9" stroke="#334155" stroke-width="1"/>
+              <text x="710" y="391" fill="#0f172a" font-size="8.5" font-weight="800" text-anchor="middle">GND &rarr; GND</text>
+
+              <!-- Jumper E (Green): ESP32 TX0 (479,232) -> ESP32-CAM U0T (1099,598) -->
+              <path d="M 479,232 C 538,232 548,358 762,358 C 858,358 856,686 992,686 C 1118,686 1126,598 1099,598"
+                    fill="none" stroke="#16a34a" stroke-width="4.2" stroke-linecap="round"/>
+              <path d="M 479,232 C 538,232 548,358 762,358 C 858,358 856,686 992,686 C 1118,686 1126,598 1099,598"
+                    fill="none" stroke="#86efac" stroke-width="1.1" stroke-linecap="round"/>
+              <circle cx="479" cy="232" r="4.5" fill="#22c55e" stroke="#0f172a" stroke-width="1.2"/>
+              <circle cx="1099" cy="598" r="4.5" fill="#22c55e" stroke="#0f172a" stroke-width="1.2"/>
+              <rect x="612" y="347" width="82" height="19" rx="9.5" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+              <text x="653" y="360" fill="#14532d" font-size="8.5" font-weight="800" text-anchor="middle">TX0 &rarr; U0T</text>
+
+              <!-- Jumper F (Blue): ESP32 RX0 (479,255) -> ESP32-CAM U0R (1099,570) -->
+              <path d="M 479,255 C 532,255 545,370 762,370 C 848,370 848,702 992,702 C 1134,702 1140,570 1099,570"
+                    fill="none" stroke="#2563eb" stroke-width="4.2" stroke-linecap="round"/>
+              <path d="M 479,255 C 532,255 545,370 762,370 C 848,370 848,702 992,702 C 1134,702 1140,570 1099,570"
+                    fill="none" stroke="#93c5fd" stroke-width="1.1" stroke-linecap="round"/>
+              <circle cx="479" cy="255" r="4.5" fill="#3b82f6" stroke="#0f172a" stroke-width="1.2"/>
+              <circle cx="1099" cy="570" r="4.5" fill="#3b82f6" stroke="#0f172a" stroke-width="1.2"/>
+              <rect x="942" y="692" width="90" height="19" rx="9.5" fill="#dbeafe" stroke="#2563eb" stroke-width="1"/>
+              <text x="987" y="705" fill="#1e3a8a" font-size="8.5" font-weight="800" text-anchor="middle">RX0 &rarr; U0R</text>
+            </g>
+          </g>
+        </g>
+      </svg>
+    </section>
+  </div>
+
+  <script>
+    const LEFT_PINS  = ['EN', 'VP', 'VN', 'D34', 'D35', 'D32', 'D33', 'D25', 'D26', 'D27', 'D14', 'D12', 'D13', 'GND', 'VIN'];
+    const RIGHT_PINS = ['D23', 'D22', 'TX0', 'RX0', 'D21', 'D19', 'D18', 'D5', 'TX2', 'RX2', 'D4', 'D2', 'D15', 'GND', '3V3'];
+
+    const pinsLayer = document.getElementById('esp32-pins-layer');
+    const ns = 'http://www.w3.org/2000/svg';
+
+    // Render 15 dome solder pins + crisp PCB labels on both sides (DOIT 30-Pin)
+    for (let i = 0; i < 15; i++) {
+      const y = 34 + i * 23;
+
+      // Left pin dome + label
+      const ld = document.createElementNS(ns, 'circle');
+      ld.setAttribute('cx', '9');
+      ld.setAttribute('cy', String(y));
+      ld.setAttribute('r', '5.8');
+      ld.setAttribute('fill', 'url(#solder-dome)');
+      ld.setAttribute('stroke', '#334155');
+      ld.setAttribute('stroke-width', '0.8');
+      pinsLayer.appendChild(ld);
+
+      const lt = document.createElementNS(ns, 'text');
+      lt.setAttribute('x', '21');
+      lt.setAttribute('y', String(y + 3.5));
+      lt.setAttribute('fill', LEFT_PINS[i] === 'GND' || LEFT_PINS[i] === 'VIN' || LEFT_PINS[i] === 'EN' ? '#fef08a' : '#f8fafc');
+      lt.setAttribute('font-size', '9.5');
+      lt.setAttribute('font-weight', '700');
+      lt.textContent = LEFT_PINS[i];
+      pinsLayer.appendChild(lt);
+
+      // Right pin dome + label
+      const rd = document.createElementNS(ns, 'circle');
+      rd.setAttribute('cx', '225');
+      rd.setAttribute('cy', String(y));
+      rd.setAttribute('r', '5.8');
+      rd.setAttribute('fill', 'url(#solder-dome)');
+      rd.setAttribute('stroke', '#334155');
+      rd.setAttribute('stroke-width', '0.8');
+      pinsLayer.appendChild(rd);
+
+      const rt = document.createElementNS(ns, 'text');
+      rt.setAttribute('x', '213');
+      rt.setAttribute('y', String(y + 3.5));
+      rt.setAttribute('fill', RIGHT_PINS[i] === 'GND' || RIGHT_PINS[i] === '3V3' ? '#fef08a' : '#f8fafc');
+      rt.setAttribute('font-size', '9.5');
+      rt.setAttribute('font-weight', '700');
+      rt.setAttribute('text-anchor', 'end');
+      rt.textContent = RIGHT_PINS[i];
+      pinsLayer.appendChild(rt);
+    }
+
+    // Render RF Shield Castellated Gold/Silver Solder Pads
+    const padLayer = document.getElementById('esp-castellated-pads');
+    for (let i = 0; i < 10; i++) {
+      const py = 72 + i * 10.5;
+      const lp = document.createElementNS(ns, 'rect');
+      lp.setAttribute('x', '48'); lp.setAttribute('y', String(py)); lp.setAttribute('width', '4'); lp.setAttribute('height', '6'); lp.setAttribute('rx', '1');
+      padLayer.appendChild(lp);
+      const rp = document.createElementNS(ns, 'rect');
+      rp.setAttribute('x', '182'); rp.setAttribute('y', String(py)); rp.setAttribute('width', '4'); rp.setAttribute('height', '6'); rp.setAttribute('rx', '1');
+      padLayer.appendChild(rp);
+    }
+    for (let i = 0; i < 13; i++) {
+      const px = 60 + i * 9;
+      const bp = document.createElementNS(ns, 'rect');
+      bp.setAttribute('x', String(px)); bp.setAttribute('y', '184'); bp.setAttribute('width', '5'); bp.setAttribute('height', '4.5'); bp.setAttribute('rx', '1');
+      padLayer.appendChild(bp);
+    }
+
+    // Power Bank & ESP32 Reset Interactive Status
+    let zoom = 1.0;
+    let powerOn = true;
+    const viewportGroup = document.getElementById('viewport-group');
+    const zoomReadout = document.getElementById('zoom-readout');
+    const pbLeds = document.getElementById('pb-leds');
+    const pbPctText = document.getElementById('pb-pct-text');
+    const pbStatusText = document.getElementById('pb-status-text');
+    const espPwrLed = document.getElementById('esp-pwr-led');
+    const txLed = document.getElementById('esp-tx-led');
+
+    function applyZoom() {
+      zoomReadout.textContent = `${Math.round(zoom * 100)}%`;
+      const tx = (1160 * (1 - zoom)) / 2;
+      const ty = (720 * (1 - zoom)) / 2;
+      viewportGroup.setAttribute('transform', `translate(${tx}, ${ty}) scale(${zoom})`);
+    }
+
+    document.getElementById('pb-power-btn').addEventListener('click', () => {
+      powerOn = !powerOn;
+      pbLeds.style.opacity = powerOn ? '1' : '0.08';
+      pbPctText.innerHTML = powerOn ? '76<tspan font-size="11" font-weight="700" dx="1">%</tspan>' : '--<tspan font-size="11" font-weight="700" dx="1">%</tspan>';
+      pbPctText.setAttribute('fill', powerOn ? '#ffffff' : '#475569');
+      pbStatusText.textContent = powerOn ? '5V OUT READY' : 'STANDBY';
+      pbStatusText.setAttribute('fill', powerOn ? '#38bdf8' : '#64748b');
+      espPwrLed.setAttribute('fill', powerOn ? '#ef4444' : '#334155');
+      espPwrLed.style.opacity = powerOn ? '1' : '0.35';
+    });
+
+    document.getElementById('esp-rst-btn').addEventListener('click', () => {
+      txLed.setAttribute('fill', '#38bdf8');
+      setTimeout(() => txLed.setAttribute('fill', '#1e293b'), 220);
+      setTimeout(() => txLed.setAttribute('fill', '#38bdf8'), 360);
+      setTimeout(() => txLed.setAttribute('fill', '#1e293b'), 580);
+    });
+
+    // Render AI-Thinker ESP32-CAM 24-pin silver ZIF leads + 16 solder dome header pins (exact photo order)
+    const CAM_LEFT_PINS  = ['5V', 'GND', 'IO12', 'IO13', 'IO15', 'IO14', 'IO2', 'IO4'];
+    const CAM_RIGHT_PINS = ['3V3', 'IO16', 'IO0', 'GND', 'VCC', 'U0R', 'U0T', 'GND/R'];
+
+    const camZifLayer = document.getElementById('cam-zif-pins');
+    for (let i = 0; i < 24; i++) {
+      const zPin = document.createElementNS(ns, 'rect');
+      zPin.setAttribute('x', String(11 + i * 4.7));
+      zPin.setAttribute('y', '30');
+      zPin.setAttribute('width', '2.3');
+      zPin.setAttribute('height', '8');
+      zPin.setAttribute('rx', '0.5');
+      zPin.setAttribute('fill', 'url(#solder-dome)');
+      camZifLayer.appendChild(zPin);
+    }
+
+    const camPinsLayer = document.getElementById('cam-pins-layer');
+    for (let i = 0; i < 8; i++) {
+      const y = 38 + i * 28;
+
+      // Left pin dome + label
+      const ld = document.createElementNS(ns, 'circle');
+      ld.setAttribute('cx', '11');
+      ld.setAttribute('cy', String(y));
+      ld.setAttribute('r', '5.8');
+      ld.setAttribute('fill', 'url(#solder-dome)');
+      ld.setAttribute('stroke', '#334155');
+      ld.setAttribute('stroke-width', '0.8');
+      camPinsLayer.appendChild(ld);
+
+      const lt = document.createElementNS(ns, 'text');
+      lt.setAttribute('x', '23');
+      lt.setAttribute('y', String(y + 3.5));
+      lt.setAttribute('fill', (CAM_LEFT_PINS[i] === '5V' || CAM_LEFT_PINS[i] === 'GND') ? '#fef08a' : '#f8fafc');
+      lt.setAttribute('font-size', '9.5');
+      lt.setAttribute('font-weight', '700');
+      lt.textContent = CAM_LEFT_PINS[i];
+      camPinsLayer.appendChild(lt);
+
+      // Right pin dome + label
+      const rd = document.createElementNS(ns, 'circle');
+      rd.setAttribute('cx', '225');
+      rd.setAttribute('cy', String(y));
+      rd.setAttribute('r', '5.8');
+      rd.setAttribute('fill', 'url(#solder-dome)');
+      rd.setAttribute('stroke', '#334155');
+      rd.setAttribute('stroke-width', '0.8');
+      camPinsLayer.appendChild(rd);
+
+      const rt = document.createElementNS(ns, 'text');
+      rt.setAttribute('x', '213');
+      rt.setAttribute('y', String(y + 3.5));
+      rt.setAttribute('fill', (CAM_RIGHT_PINS[i] === '3V3' || CAM_RIGHT_PINS[i] === 'GND' || CAM_RIGHT_PINS[i] === 'VCC') ? '#fef08a' : '#f8fafc');
+      rt.setAttribute('font-size', '9.5');
+      rt.setAttribute('font-weight', '700');
+      rt.setAttribute('text-anchor', 'end');
+      rt.textContent = CAM_RIGHT_PINS[i];
+      camPinsLayer.appendChild(rt);
+    }
+
+    const camIoLed = document.getElementById('cam-led-io');
+    document.getElementById('cam-boot-btn').addEventListener('click', () => {
+      camIoLed.setAttribute('fill', '#38bdf8');
+      setTimeout(() => camIoLed.setAttribute('fill', '#94a3b8'), 240);
+      setTimeout(() => camIoLed.setAttribute('fill', '#38bdf8'), 400);
+      setTimeout(() => camIoLed.setAttribute('fill', '#94a3b8'), 640);
+    });
+
+    // Interactive Ping / Fix / Buzzer visual feedback on click
+    const gpsLed = document.getElementById('gps-pps-led');
+    document.getElementById('gps-module-unit').addEventListener('click', () => {
+      gpsLed.setAttribute('fill', '#86efac');
+      setTimeout(() => gpsLed.setAttribute('fill', '#22c55e'), 260);
+    });
+
+    const hcsrPing = document.getElementById('hcsr-ping');
+    document.getElementById('hcsr04-unit').addEventListener('click', () => {
+      hcsrPing.setAttribute('opacity', '1');
+      setTimeout(() => hcsrPing.setAttribute('opacity', '0'), 320);
+    });
+
+    const buzzerWave = document.getElementById('buzzer-wave');
+    document.getElementById('buzzer-unit').addEventListener('click', () => {
+      buzzerWave.setAttribute('opacity', '0.9');
+      setTimeout(() => buzzerWave.setAttribute('opacity', '0'), 280);
+    });
+
+    document.getElementById('zoom-in').addEventListener('click', () => {
+      zoom = Math.min(1.4, +(zoom + 0.1).toFixed(1));
+      applyZoom();
+    });
+    document.getElementById('zoom-out').addEventListener('click', () => {
+      zoom = Math.max(0.7, +(zoom - 0.1).toFixed(1));
+      applyZoom();
+    });
+  </script>
+</body>
+</html>

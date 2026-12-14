@@ -1,0 +1,31 @@
+SISTCAP BUS SAFETY HARDWARE ENCLOSURE (BUS CUTOUT EDITION) -- 3D PRINT INSTRUCTIONS
+================================================================================
+
+Included Files (Empty Printable Case ONLY -- No Electronics Inside):
+  1. sistcap_case_base.stl   (Print open-side UP -- 0 supports needed)
+  2. sistcap_case_lid.stl    (Already flipped top-face DOWN -- 0 supports needed)
+
+Estimated Material & Cost (PLA @ 1.24 g/cm3):
+  - Base Volume / Weight : 49.1 cm3 (~57 g)
+  - Lid Volume / Weight  : 22.3 cm3 (~26 g)
+  - Total Filament       : ~83 g (~71.4 cm3)
+  - College Lab Filament : ~Rs 83 (raw spool cost @ Rs 1,000/kg)
+  - Chennai Print Shop   : ~Rs 415 - Rs 664 (standard Rs 5-8/g PLA rate)
+
+Recommended Slicer Settings (Cura / PrusaSlicer / Bambu Studio):
+  - Material         : PLA (lightest & lowest cost; PETG optional for hot bus dash)
+  - Layer Height     : 0.24 mm (or 0.28 mm Draft to reduce shop time/cost)
+  - Wall Loops       : 4 perimeters (1.4 mm solid walls) + 4 Top/Bottom layers
+  - Infill           : 15% Gyroid or Lightning
+  - Supports         : NONE (0 supports needed)
+  - Units            : Millimeters (mm)
+
+Hardware Fit Specs (Bus Cutout Edition):
+  - Breadboard Bay   : 176.4 x 68.4 mm (fits your 175 x 67 x 8 mm breadboard)
+  - Upright Wire Room: 44.0 mm inner height (36.0 mm strictly above breadboard)
+  - Left End Cutout  : HC-SR04 dual 16.6 mm eyes (26 mm pitch)
+  - Right End Cutout : 18.0 x 13.0 mm rectangular USB-C opening (opposite eyes)
+  - Front Wall       : Centered 12.4 mm ESP32-CAM hole + symmetric Bus Headlights & Front Grille vents
+  - Back Wall        : Centered GPS Pin + Waves + Left/Right Bus Tail-Light & Speed Grille vents
+  - Floor            : 3 hidden floor cutouts under breadboard for low weight
+  - Top Lid          : Solid 1.2 mm snug lid with Transit Bus stencil + 21 buzzer holes + GPS frame
